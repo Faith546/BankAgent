@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import chromadb
@@ -11,6 +10,7 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from src.config import CHROMADB_DIR, OLLAMA_BASE_URL, OLLAMA_EMBED_MODEL, POLICIES_DIR
+from src.skills.contracts import ErrorCode, empty, fail, ok, safe_tool
 
 COLLECTION_NAME = "politicas_riesgo_banamex"
 
@@ -72,6 +72,7 @@ def ingest_policies(policies_dir: Path | None = None) -> int:
 
 
 @tool(args_schema=RagQueryInput)
+@safe_tool
 def consultar_politica_riesgo(consulta: str) -> str:
     """Consulta las políticas internas y umbrales de apetito de riesgo en ChromaDB."""
     try:
@@ -84,24 +85,20 @@ def consultar_politica_riesgo(consulta: str) -> str:
         metadatas = results.get("metadatas", [[]])[0]
 
         if not documents:
-            return json.dumps(
-                {"aviso": "No se encontraron políticas relevantes para la consulta."},
-                ensure_ascii=False,
+            return empty(
+                "No se encontraron políticas relevantes para la consulta.", consulta=consulta
             )
 
         matches = [
             {"fuente": meta.get("source", "manual"), "contenido": doc}
             for doc, meta in zip(documents, metadatas)
         ]
-        return json.dumps({"consulta": consulta, "politicas": matches}, ensure_ascii=False)
+        return ok({"consulta": consulta, "politicas": matches})
     except Exception as exc:  # noqa: BLE001
-        return json.dumps(
-            {
-                "error_rag": str(exc),
-                "aviso": (
-                    "No se pudo consultar ChromaDB/Ollama embeddings; "
-                    "verifica que Ollama esté activo."
-                ),
-            },
-            ensure_ascii=False,
+        return fail(
+            ErrorCode.RAG_UNAVAILABLE,
+            str(exc),
+            aviso=(
+                "No se pudo consultar ChromaDB/Ollama embeddings; verifica que Ollama esté activo."
+            ),
         )

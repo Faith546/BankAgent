@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Any, Optional
 
@@ -19,6 +18,7 @@ from src.config import (
     VINTAGE_MAX,
     VINTAGE_MIN,
 )
+from src.skills.contracts import ErrorCode, empty, fail, ok, safe_tool
 
 _FORBIDDEN_SQL_PATTERN = re.compile(
     r"\b(DROP|DELETE|UPDATE|INSERT|ALTER|CREATE|COPY|ATTACH|DETACH|"
@@ -73,8 +73,8 @@ def validate_cube_filters(
     score_tag: Optional[str] = None,
     product: Optional[str] = None,
     vintage: Optional[int] = None,
-) -> dict[str, Any] | None:
-    """Validate filter values before querying DuckDB; return structured error with options."""
+) -> str | None:
+    """Valida los filtros antes de consultar DuckDB; devuelve el error del contrato o None."""
     checks = [
         ("channel", channel, VALID_CHANNELS),
         ("age_tag", age_tag, VALID_AGE_TAGS),
@@ -85,26 +85,24 @@ def validate_cube_filters(
         if val is not None and str(val).strip() != "":
             clean = str(val).strip()
             if clean not in allowed:
-                return {
-                    "error": (
-                        f"Invalid {name} value '{clean}'. Use an exact value from `disponibles`."
-                    ),
-                    "parametro": name,
-                    "valor_recibido": clean,
-                    "disponibles": list(allowed),
-                }
+                return fail(
+                    ErrorCode.INVALID_FILTER,
+                    f"Invalid {name} value '{clean}'. Use an exact value from `disponibles`.",
+                    param=name,
+                    valor_recibido=clean,
+                    disponibles=list(allowed),
+                )
 
     if vintage is not None:
         if not isinstance(vintage, int) or vintage < VINTAGE_MIN or vintage > VINTAGE_MAX:
-            return {
-                "error": (
-                    f"Invalid vintage '{vintage}'. "
-                    f"Must be an integer between {VINTAGE_MIN} and {VINTAGE_MAX}."
-                ),
-                "parametro": "vintage",
-                "valor_recibido": vintage,
-                "rango_valido": [VINTAGE_MIN, VINTAGE_MAX],
-            }
+            return fail(
+                ErrorCode.INVALID_FILTER,
+                f"Invalid vintage '{vintage}'. "
+                f"Must be an integer between {VINTAGE_MIN} and {VINTAGE_MAX}.",
+                param="vintage",
+                valor_recibido=vintage,
+                rango_valido=[VINTAGE_MIN, VINTAGE_MAX],
+            )
 
     return None
 
@@ -174,6 +172,7 @@ def validate_readonly_sql(query_sql: str) -> str:
 
 
 @tool(args_schema=FiltroCuboInput)
+@safe_tool
 def obtener_resumen_portafolio(
     channel: Optional[str] = None,
     age_tag: Optional[str] = None,
@@ -186,7 +185,7 @@ def obtener_resumen_portafolio(
     Pass only the filters the user asked for. Use mob_min=6 for mature cohorts."""
     err = validate_cube_filters(channel, age_tag, score_tag, product, vintage)
     if err is not None:
-        return json.dumps(err, ensure_ascii=False)
+        return err
 
     # las cuentas iniciales siempre salen de MOB 0, por eso ese filtro va sin mob_min
     where0_sql, params0 = _build_where_clause(channel, age_tag, score_tag, product, vintage)
@@ -238,19 +237,16 @@ def obtener_resumen_portafolio(
         con.close()
 
     if agg_row[0] == 0:
-        return json.dumps(
-            {
-                "aviso": "No rows matched the combined filters in the cube.",
-                "filtros": {
-                    "channel": channel,
-                    "age_tag": age_tag,
-                    "score_tag": score_tag,
-                    "product": product,
-                    "vintage": vintage,
-                    "mob_min": mob_min,
-                },
+        return empty(
+            "No rows matched the combined filters in the cube.",
+            filtros={
+                "channel": channel,
+                "age_tag": age_tag,
+                "score_tag": score_tag,
+                "product": product,
+                "vintage": vintage,
+                "mob_min": mob_min,
             },
-            ensure_ascii=False,
         )
 
     result = _round_row(
@@ -288,10 +284,11 @@ def obtener_resumen_portafolio(
             "net_roa_pct": agg_row[15],
         }
     )
-    return json.dumps(result, ensure_ascii=False)
+    return ok(result)
 
 
 @tool(args_schema=FiltroCuboInput)
+@safe_tool
 def obtener_curva_maduracion(
     channel: Optional[str] = None,
     age_tag: Optional[str] = None,
@@ -303,7 +300,7 @@ def obtener_curva_maduracion(
     """Return MOB (0..32) maturation series with weighted Over30%, NCL%, Yield%, and Net ROA%."""
     err = validate_cube_filters(channel, age_tag, score_tag, product, vintage)
     if err is not None:
-        return json.dumps(err, ensure_ascii=False)
+        return err
 
     where_sql, params = _build_where_clause(channel, age_tag, score_tag, product, vintage, mob_min)
 
@@ -334,52 +331,47 @@ def obtener_curva_maduracion(
     finally:
         con.close()
 
-    return json.dumps(
-        {
-            "filtros": {
-                "channel": channel,
-                "age_tag": age_tag,
-                "score_tag": score_tag,
-                "product": product,
-                "vintage": vintage,
-            },
-            "puntos_mob": len(rows),
-            "curva": rows,
-        },
-        ensure_ascii=False,
-    )
+    filtros = {
+        "channel": channel,
+        "age_tag": age_tag,
+        "score_tag": score_tag,
+        "product": product,
+        "vintage": vintage,
+        "mob_min": mob_min,
+    }
+    if not rows:
+        return empty("No rows matched the combined filters in the cube.", filtros=filtros)
+    return ok({"filtros": filtros, "puntos_mob": len(rows), "curva": rows})
 
 
 @tool(args_schema=SqlSelectInput)
+@safe_tool
 def ejecutar_sql_select_seguro(query_sql: str, proposito: str) -> str:
     """Execute a read-only DuckDB SELECT/WITH query on `v_cubo_metricas` for ad-hoc analysis."""
     try:
         safe_sql = validate_readonly_sql(query_sql)
     except ValueError as exc:
-        return json.dumps({"error": str(exc), "sql_rechazado": query_sql}, ensure_ascii=False)
+        return fail(ErrorCode.INVALID_SQL, str(exc), sql_rechazado=query_sql)
 
     con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
     try:
         cursor = con.execute(safe_sql)
         cols = [d[0] for d in cursor.description]
         rows = [_round_row(dict(zip(cols, r))) for r in cursor.fetchall()]
-        return json.dumps(
+        return ok(
             {
                 "proposito": proposito,
                 "sql_ejecutado": safe_sql,
                 "total_filas": len(rows),
                 "datos": rows,
-            },
-            ensure_ascii=False,
+            }
         )
     except duckdb.Error as exc:
-        return json.dumps(
-            {
-                "error_duckdb": str(exc),
-                "sql_intentado": safe_sql,
-                "instruccion": "Fix the column name or SQL syntax and retry once.",
-            },
-            ensure_ascii=False,
+        return fail(
+            ErrorCode.DB_ERROR,
+            str(exc),
+            sql_intentado=safe_sql,
+            instruccion="Fix the column name or SQL syntax and retry once.",
         )
     finally:
         con.close()

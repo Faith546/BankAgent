@@ -789,7 +789,7 @@ def main() -> None:
                 "score_tag": case["score_tag"],
             }
         )
-    )
+    )["data"]
     ncl_val = float(resumen["ncl_rate_pct"] or 0.0)
     over30_val = float(resumen["over30_rate_pct"] or 0.0)
     roa_val = float(resumen["net_roa_pct"] or 0.0)

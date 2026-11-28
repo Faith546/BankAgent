@@ -26,6 +26,7 @@ from src.config import (
     OLLAMA_REASONING,
     OLLAMA_TEMPERATURE,
 )
+from src.skills.contracts import ok
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -90,7 +91,7 @@ def run_smoke_4_checks(model: str) -> int:
         print("      SALTADO (sin tool_call en [2/4])")
     else:
         fake_tool_id = calls2[0].get("id", "smoke_1")
-        fake_result = json.dumps({"cuentas_iniciales_mob0": 28152, "ncl_rate_pct": 8.56})
+        fake_result = ok({"cuentas_iniciales_mob0": 28152, "ncl_rate_pct": 8.56})
         t0 = time.perf_counter()
         r3 = llm_tools.invoke(
             [

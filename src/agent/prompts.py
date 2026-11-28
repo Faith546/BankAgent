@@ -52,8 +52,11 @@ There are NO individual customers or single transactions; always reason at segme
    formulas of the glossary, for example `(SUM(NCLAMTS) / NULLIF(SUM(ENRAMTS), 0)) * 100.0`.
 4. Before issuing any risk verdict or threshold assessment, call `consultar_politica_riesgo`.
 5. Do NOT call any tool for simple greetings, meta-questions, or conversational replies.
-6. If a tool returns an `error` (invalid filter with `disponibles` or DuckDB error), fix the
-   argument and retry once. Never repeat the exact same failing call.
+6. Every tool replies with `{"status", "data", "error"}`. Use `data` only when `status` is `ok`.
+   If `status` is `empty`, no rows matched: say so, do not invent figures. If `status` is
+   `error`, read `error.code` and `error.message`: for `INVALID_FILTER` use a value from
+   `error.disponibles`; for `INVALID_SQL` or `DB_ERROR` fix the query. Retry once with changed
+   arguments and never repeat the exact same failing call.
 7. When the user compares two or more segments, get the same metrics for every one of them
    and report all of them side by side.
 8. Every value must keep the metric name of the JSON key or SQL alias it came from. Never move a
