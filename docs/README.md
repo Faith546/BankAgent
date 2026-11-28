@@ -16,10 +16,11 @@
 | 6 | [Arquitectura y Librerías](arquitectura/ARQUITECTURA_Y_LIBRERIAS.md) | `arquitectura/` | Diagramas Mermaid, stack técnico y los 5 guardrails |
 | 7 | [Pipeline Técnico y de Agentes](arquitectura/PIPELINE_AGENTES.md) | `arquitectura/` | Flujo end-to-end, LangGraph, router del copiloto y memoria adaptativa |
 | 8 | [Guion de Presentación (12 Slides)](guias/GUION_PRESENTACION.md) | `guias/` | 6 slides ejecutivas (Comité) + 6 slides técnicas (Arquitectura/CI) |
-| 7 | [Contexto Vivo (ADRs y Handoffs)](contexto/README.md) | `contexto/` | Decisiones técnicas acumuladas, benchmarks y notas por issue |
-| 8 | [Guía de Arranque Local](guias/guia_arranque_local.md) | `guias/` | Configuración y ajustes locales (RTX 4070 / 8 GB VRAM) |
-| 9 | [Backlog de Issues del Equipo](planeacion/ISSUES.md) | `planeacion/` | Las 13 issues oficiales (`Jose`, `Fab`, `Diego` + equipo) con criterios de aceptación |
-| 10 | [Contexto Maestro MVP](arquitectura/MVP_CONTEXT_AGENT_BANAMEX.md) y [TASKS](planeacion/TASKS.md) | `arquitectura/` · `planeacion/` | Especificación original del cubo y progreso por etapas |
+| 9 | [Contexto Vivo (ADRs y Handoffs)](contexto/README.md) | `contexto/` | Decisiones técnicas acumuladas, benchmarks y notas por issue |
+| 10 | [Guía de Arranque Local](guias/guia_arranque_local.md) | `guias/` | Configuración y ajustes locales (RTX 4070 / 8 GB VRAM) |
+| 11 | [Guía: Servidor Remoto con GPU](guias/guia_servidor_remoto.md) | `guias/` | Túnel SSH a la estación del Tec, `.env`, datos, Streamlit y problemas frecuentes |
+| 12 | [Backlog de Issues del Equipo](planeacion/ISSUES.md) | `planeacion/` | Las 13 issues oficiales (`Jose`, `Fab`, `Diego` + equipo) con criterios de aceptación |
+| 13 | [Contexto Maestro MVP](arquitectura/MVP_CONTEXT_AGENT_BANAMEX.md) y [TASKS](planeacion/TASKS.md) | `arquitectura/` · `planeacion/` | Especificación original del cubo y progreso por etapas |
 
 ---
 
@@ -33,7 +34,8 @@ docs/
 │   ├── MVP_CONTEXT_AGENT_BANAMEX.md           # Especificación maestra original del MVP
 │   └── PIPELINE_AGENTES.md                    # Pipeline end-to-end, LangGraph y memoria
 ├── contexto/
-│   └── README.md                              # Contexto vivo: ADRs, handoffs y benchmarks
+│   ├── README.md                              # Contexto vivo: ADRs, handoffs y benchmarks
+│   └── benchmark_servidor_remoto_issue13.md   # Benchmark local vs. servidor remoto (issue 13)
 ├── guias/
 │   ├── BUENAS_PRACTICAS.md                    # PEP 8, contratos, sandbox, SQL y testing
 │   ├── COLABORACION_Y_CONTEXTO_IA.md          # Flujo Git y protocolo para humanos e IA
@@ -42,6 +44,7 @@ docs/
 │   ├── MANUAL_USUARIO.md                      # Manual paso a paso para el analista de riesgo
 │   ├── guia_arranque_local.md                 # Configuración y arranque 100% local
 │   └── guia_arranque_original_ssh.md          # Referencia original del curso (2 equipos / SSH)
+│   └── guia_servidor_remoto.md                # Conexión al servidor con GPU (túnel SSH, .env)
 └── planeacion/
     ├── ISSUES.md                              # 13 issues asignadas al equipo
     └── TASKS.md                               # Checklist histórico por etapas
