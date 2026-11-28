@@ -8,7 +8,7 @@ Este documento concentra las **13 issues oficiales** del equipo (`Jose`, `Fab`, 
 
 * **Dominio exclusivo financiero/bancario:** Tanto el *System Prompt* (`src/agent/prompts.py`) como los validadores deterministas en Python deben rechazar solicitudes, gráficas o generación de nuevas tools que no correspondan a análisis financiero, riesgo de crédito o banca.
 * **Entorno tipo Sandbox:**
-  * Cero salida a internet ni llamadas a APIs externas (todo corre contra `http://localhost:11434`).
+  * Cero salida a internet ni llamadas a APIs externas (solo se habla con Ollama: `http://localhost:11434` o el servidor con GPU configurado en `OLLAMA_BASE_URL`, validado como `http://`).
   * Prohibido `shell=True`, `eval`, `exec` arbitrario o DDL/DML en DuckDB (`read_only=True`).
   * Escritura permitida únicamente en directorios en lista blanca (`data/duckdb/`, `data/politicas_internas/`, `outputs/cases/`, `src/skills/generated/`).
   * Librerías permitidas acotadas al entorno controlado (`pyproject.toml`).
@@ -32,7 +32,7 @@ Este documento concentra las **13 issues oficiales** del equipo (`Jose`, `Fab`, 
 | 10 | Skill generadora de contratos (flexible y restringida a banca) | **Diego** | `P0` | `feat`, `skills`, `contracts`, `security`, `sandbox` |
 | 11 | Mitigación estricta de alucinaciones y pruebas adversariales | **Por asignar** | `P0` | `feat`, `agent`, `guardrails`, `benchmark` |
 | 12 | Dockerización del proyecto en entorno sandbox local | **Por asignar** | `P1` | `feat`, `infra`, `docker`, `sandbox` |
-| 13 | Pruebas, configuración y benchmark contra servidor remoto (GPU) | **Por asignar** | `P0` | `infra`, `benchmark`, `server` |
+| 13 | Pruebas, configuración y benchmark contra servidor remoto (GPU) | **Fab** | `P0` | `infra`, `benchmark`, `server` |
 
 ---
 
@@ -158,7 +158,7 @@ Este documento concentra las **13 issues oficiales** del equipo (`Jose`, `Fab`, 
 * **Labels:** `infra`, `benchmark`, `server` · **Prioridad:** `P0`
 * **Contexto:** Pasar las pruebas del entorno portátil local (`localhost:11434`, 8 GB VRAM) al **servidor remoto con GPU** (estación del Tec / servidor dedicado), validando conectividad, latencia, estabilidad de *tool calling* y capacidad de usar ventanas de contexto mayores (`num_ctx=16384`) o modelos más grandes.
 * **Criterios de aceptación:**
-  - [ ] Soportar cambio limpio entre `localhost` y servidor remoto vía `.env` / variables de entorno (`OLLAMA_BASE_URL=http://<ip-servidor>:11434`, `OLLAMA_MODEL`, `OLLAMA_NUM_CTX`), validando explícitamente esquema `http://` (sin TLS).
-  - [ ] Verificar conectividad, modelos instalados (`/api/tags`), uso de VRAM (`nvidia-smi`) y que no haya bloqueos de firewall/VPN.
-  - [ ] Ejecutar `uv run python -m tests.smoke_test_agent` y `uv run python -m tests.smoke_test_agent --benchmark` contra el servidor remoto.
-  - [ ] Documentar en `docs/contexto/` la tabla comparativa de latencia, precisión sobre el Golden Dataset y consumo de tokens (local vs. servidor) y actualizar la guía en `docs/guias/`.
+  - [x] Soportar cambio limpio entre `localhost` y servidor remoto vía `.env` / variables de entorno (`OLLAMA_BASE_URL=http://<ip-servidor>:11434`, `OLLAMA_MODEL`, `OLLAMA_NUM_CTX`), validando explícitamente esquema `http://` (sin TLS).  *(`validate_ollama_base_url` en `src/config.py` y `.env.example`)*
+  - [x] Verificar conectividad, modelos instalados (`/api/tags`), uso de VRAM (`nvidia-smi`) y que no haya bloqueos de firewall/VPN. *(`tests/check_ollama_connection.py`; túnel SSH y problemas frecuentes en la guía)*
+  - [x] Ejecutar `uv run python -m tests.smoke_test_agent` y `uv run python -m tests.smoke_test_agent --benchmark` contra el servidor remoto. *(9B: 7/10, 27B: 9/10)*
+  - [x] Documentar en `docs/contexto/` la tabla comparativa de latencia, precisión sobre el Golden Dataset y consumo de tokens (local vs. servidor) y actualizar la guía en `docs/guias/`. *(`benchmark_servidor_remoto_issue13.md` y `guia_servidor_remoto.md`)*
