@@ -45,24 +45,27 @@ def test_validate_readonly_sql_blocks_ddl_dml() -> None:
 def test_filter_validation_returns_available_options_as_data() -> None:
     """Verifica que filtros inválidos devuelvan error estructurado con `disponibles`."""
     bad_prod = json.loads(obtener_resumen_portafolio.invoke({"product": "Clásica"}))
-    assert "error" in bad_prod
-    assert "Clasica" in bad_prod["disponibles"]
+    assert bad_prod["status"] == "error"
+    assert bad_prod["error"]["code"] == "INVALID_FILTER"
+    assert bad_prod["error"]["param"] == "product"
+    assert "Clasica" in bad_prod["error"]["disponibles"]
 
     bad_chan = json.loads(obtener_curva_maduracion.invoke({"channel": "Sucursal"}))
-    assert "error" in bad_chan
-    assert "Branch" in bad_chan["disponibles"]
+    assert bad_chan["status"] == "error"
+    assert "Branch" in bad_chan["error"]["disponibles"]
 
 
 def test_cubo_sql_tools_return_valid_json() -> None:
     """Verifica las 3 herramientas DuckDB contra la base real."""
     res_str = obtener_resumen_portafolio.invoke({"channel": "Aeropuerto", "product": "Clasica"})
     res = json.loads(res_str)
-    assert res["cuentas_iniciales_mob0"] == 28152
-    assert res["ncl_rate_pct"] == 8.56
+    assert res["status"] == "ok"
+    assert res["data"]["cuentas_iniciales_mob0"] == 28152
+    assert res["data"]["ncl_rate_pct"] == 8.56
 
-    curva_str = obtener_curva_maduracion.invoke({"channel": "Branch"})
-    curva = json.loads(curva_str)
-    assert curva["puntos_mob"] > 0
+    curva = json.loads(obtener_curva_maduracion.invoke({"channel": "Branch"}))
+    assert curva["status"] == "ok"
+    assert curva["data"]["puntos_mob"] > 0
 
     sql_str = ejecutar_sql_select_seguro.invoke(
         {
@@ -73,7 +76,8 @@ def test_cubo_sql_tools_return_valid_json() -> None:
         }
     )
     sql_res = json.loads(sql_str)
-    assert sql_res["total_filas"] == 12
+    assert sql_res["status"] == "ok"
+    assert sql_res["data"]["total_filas"] == 12
 
 
 def test_tools_node_whitelist_and_antirepetition() -> None:
@@ -88,8 +92,9 @@ def test_tools_node_whitelist_and_antirepetition() -> None:
     ]
     out_fake = _tools_node(state_fake)
     payload_fake = json.loads(out_fake["messages"][0].content)
-    assert "error" in payload_fake
-    assert "obtener_resumen_portafolio" in payload_fake["disponibles"]
+    assert payload_fake["status"] == "error"
+    assert payload_fake["error"]["code"] == "UNKNOWN_TOOL"
+    assert "obtener_resumen_portafolio" in payload_fake["error"]["disponibles"]
 
     # 2) Llamada repetida exacta -> bloqueada por antirrepetición
     args = {"channel": "Aeropuerto", "product": "Clasica"}
@@ -106,8 +111,9 @@ def test_tools_node_whitelist_and_antirepetition() -> None:
     out_rep = _tools_node(state_rep)
     first_payload = json.loads(out_rep["messages"][0].content)
     second_payload = json.loads(out_rep["messages"][1].content)
-    assert first_payload["cuentas_iniciales_mob0"] == 28152
-    assert "already executed" in second_payload["error"]
+    assert first_payload["data"]["cuentas_iniciales_mob0"] == 28152
+    assert second_payload["error"]["code"] == "REPEATED_CALL"
+    assert "already executed" in second_payload["error"]["message"]
 
 
 def test_viz_and_report_tools_generate_outputs() -> None:
@@ -122,7 +128,9 @@ def test_viz_and_report_tools_generate_outputs() -> None:
                 "export_png": False,
             }
         )
-        viz = json.loads(viz_str)
+        viz_resp = json.loads(viz_str)
+        assert viz_resp["status"] == "ok"
+        viz = viz_resp["data"]
         assert viz["ruta_plotly_json"].endswith(".json")
 
         rep_str = compilar_entregables_ejecutivos.invoke(
@@ -168,7 +176,9 @@ def test_viz_and_report_tools_generate_outputs() -> None:
                 ],
             }
         )
-        rep = json.loads(rep_str)
+        rep_resp = json.loads(rep_str)
+        assert rep_resp["status"] == "ok"
+        rep = rep_resp["data"]
         assert rep["ruta_docx"].endswith(".docx")
         assert rep["ruta_pptx"].endswith(".pptx")
         assert rep["ruta_pdf"] and rep["ruta_pdf"].endswith(".pdf")
@@ -180,6 +190,24 @@ def test_viz_and_report_tools_generate_outputs() -> None:
         case_dir = CASES_DIR / test_case
         if case_dir.exists():
             shutil.rmtree(case_dir, ignore_errors=True)
+
+
+def test_viz_tool_rejects_invalid_filters_with_contract() -> None:
+    """La gráfica no debe dibujarse vacía con un filtro inválido: responde INVALID_FILTER."""
+    payload = json.loads(
+        generar_grafica_portafolio.invoke(
+            {
+                "tipo_grafica": "curva_maduracion_s",
+                "case_id": "CASO-TEST-0002",
+                "filtros": {"channel": "Sucursal"},
+                "export_png": False,
+            }
+        )
+    )
+    assert payload["status"] == "error"
+    assert payload["error"]["code"] == "INVALID_FILTER"
+    assert "Branch" in payload["error"]["disponibles"]
+    assert not (CASES_DIR / "CASO-TEST-0002").exists()
 
 
 def test_guardrail_verifies_numbers() -> None:

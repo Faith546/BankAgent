@@ -12,6 +12,7 @@ from langchain_ollama import ChatOllama
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
+from pydantic import ValidationError
 
 from src.agent.guardrails import verify_response_numbers
 from src.agent.prompts import SYSTEM_PROMPT
@@ -27,6 +28,7 @@ from src.config import (
     OLLAMA_TOP_P,
     STATE_DIR,
 )
+from src.skills.contracts import ErrorCode, fail, parse_response
 from src.skills.cubo_sql_tools import (
     ejecutar_sql_select_seguro,
     obtener_curva_maduracion,
@@ -205,7 +207,9 @@ def _tools_node(state: AgentState) -> dict[str, Any]:
                     ToolMessage(
                         tool_call_id=call_id,
                         name=name,
-                        content=json.dumps({"error": f"Unparseable JSON arguments: {args!r}"}),
+                        content=fail(
+                            ErrorCode.UNPARSEABLE_ARGS, f"Unparseable JSON arguments: {args!r}"
+                        ),
                     )
                 )
                 continue
@@ -214,23 +218,17 @@ def _tools_node(state: AgentState) -> dict[str, Any]:
 
         # Guardrail 1: Lista blanca
         if name not in TOOL_MAP:
-            payload = json.dumps(
-                {
-                    "error": f"Tool '{name}' does not exist.",
-                    "disponibles": sorted(TOOL_MAP.keys()),
-                },
-                ensure_ascii=False,
+            payload = fail(
+                ErrorCode.UNKNOWN_TOOL,
+                f"Tool '{name}' does not exist.",
+                disponibles=sorted(TOOL_MAP.keys()),
             )
         # Guardrail 3: Antirrepetición (evita ciclos idénticos)
         elif signature in seen:
-            payload = json.dumps(
-                {
-                    "error": (
-                        f"You already executed `{name}` with identical arguments. "
-                        "Use the result already in context or change the arguments."
-                    )
-                },
-                ensure_ascii=False,
+            payload = fail(
+                ErrorCode.REPEATED_CALL,
+                f"You already executed `{name}` with identical arguments. "
+                "Use the result already in context or change the arguments.",
             )
         else:
             seen.append(signature)
@@ -239,11 +237,15 @@ def _tools_node(state: AgentState) -> dict[str, Any]:
                 payload = (
                     result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
                 )
+            except ValidationError as exc:
+                # Guardrail 4: argumentos que no pasan el esquema regresan como datos, no crashes
+                payload = fail(
+                    ErrorCode.INVALID_ARGUMENTS,
+                    f"Invalid arguments for `{name}`: {str(exc)[:300]}",
+                )
             except Exception as exc:  # noqa: BLE001
-                # Guardrail 4: Errores de validación / ejecución regresan como datos, no crashes
-                payload = json.dumps(
-                    {"error": f"Invalid arguments or execution error in `{name}`: {exc}"},
-                    ensure_ascii=False,
+                payload = fail(
+                    ErrorCode.INTERNAL_ERROR, f"{type(exc).__name__} in `{name}`: {str(exc)[:300]}"
                 )
 
         out_messages.append(ToolMessage(tool_call_id=call_id, name=name, content=payload))
@@ -258,12 +260,9 @@ def _guardrail_node(state: AgentState) -> dict[str, Any]:
     for msg in state["messages"]:
         if isinstance(msg, ToolMessage):
             tool_evidence.append(msg.content)
-            try:
-                parsed = json.loads(str(msg.content))
-                if isinstance(parsed, dict) and "sql_ejecutado" in parsed:
-                    sql_queries.append(parsed["sql_ejecutado"])
-            except json.JSONDecodeError:
-                pass
+            respuesta = parse_response(str(msg.content))
+            if respuesta and respuesta.data and "sql_ejecutado" in respuesta.data:
+                sql_queries.append(respuesta.data["sql_ejecutado"])
 
     last_ai = next(
         (m for m in reversed(state["messages"]) if isinstance(m, AIMessage)),
