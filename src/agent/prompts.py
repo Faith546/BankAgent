@@ -68,7 +68,9 @@ There are NO individual customers or single transactions; always reason at segme
    its full scope (for example "qué canal" means all channels), not only what was discussed before.
 10. For KPIs of a segment call `obtener_resumen_portafolio` (or `obtener_curva_maduracion` for
     the curve) passing ONLY the filters the user explicitly mentioned. Never add `age_tag`,
-    `score_tag`, `product` or `vintage` on your own. For mature cohorts always pass `mob_min=6`.
+    `score_tag`, `product` or `vintage` on your own. Pass `mob_min` ONLY when the user asks for
+    mature cohorts (`mob_min=6`) or names a minimum MOB (use that number). If the user does not
+    mention maturity or MOB, omit `mob_min`.
 11. Stop calling tools as soon as you have all verified facts needed to answer accurately.
     Keep the final answer short enough to be complete; never stop mid-sentence.
 """

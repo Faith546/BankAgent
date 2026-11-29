@@ -52,7 +52,10 @@ class FiltroCuboInput(BaseModel):
     )
     mob_min: Optional[int] = Field(
         default=None,
-        description="Minimum MOB to include (use 6 for mature cohorts; empty for all MOB).",
+        description=(
+            "Minimum MOB to include. Pass 6 ONLY if the user asks for mature cohorts, or the "
+            "number the user names. If the user does not mention maturity or MOB, omit it."
+        ),
     )
 
 

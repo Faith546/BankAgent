@@ -28,18 +28,18 @@ ChartType = Literal[
 class VizInput(BaseModel):
     """Parámetros para generar una gráfica ejecutiva del portafolio."""
 
-    tipo_grafica: ChartType = Field(description="Tipo de gráfica financiera a generar.")
+    tipo_grafica: ChartType = Field(description="Financial chart type to generate.")
     case_id: str = Field(
         default="CASO-2026-0001",
-        description="Identificador del caso para guardar archivos en outputs/cases/{case_id}/.",
+        description="Case id; files are saved under outputs/cases/{case_id}/.",
     )
     filtros: Optional[dict[str, Any]] = Field(
         default=None,
-        description="Filtros opcionales: channel, age_tag, score_tag, product, vintage.",
+        description="Optional exact filters: channel, age_tag, score_tag, product, vintage.",
     )
     export_png: bool = Field(
         default=True,
-        description="Si es True, exporta también el archivo estático .png mediante Kaleido.",
+        description="If True, also export the static .png file with Kaleido.",
     )
 
 
@@ -368,7 +368,7 @@ def generar_grafica_portafolio(
     filtros: Optional[dict[str, Any]] = None,
     export_png: bool = True,
 ) -> str:
-    """Genera una gráfica financiera de Plotly y la exporta en PNG y JSON dentro del caso."""
+    """Generate a Plotly financial chart and save it as PNG and JSON inside the case folder."""
     f = filtros or {}
     err = validate_cube_filters(
         f.get("channel"), f.get("age_tag"), f.get("score_tag"), f.get("product"), f.get("vintage")

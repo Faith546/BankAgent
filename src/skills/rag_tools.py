@@ -19,7 +19,7 @@ class RagQueryInput(BaseModel):
     """Consulta semántica contra el manual de apetito de riesgo."""
 
     consulta: str = Field(
-        description="Pregunta o regla de negocio a buscar en el manual de políticas internas."
+        description="Question or business rule to look up in the internal risk policy manual."
     )
 
 
@@ -74,7 +74,8 @@ def ingest_policies(policies_dir: Path | None = None) -> int:
 @tool(args_schema=RagQueryInput)
 @safe_tool
 def consultar_politica_riesgo(consulta: str) -> str:
-    """Consulta las políticas internas y umbrales de apetito de riesgo en ChromaDB."""
+    """Search internal risk policies and appetite thresholds (ChromaDB). Required before any
+    risk verdict. Returns the matching policy excerpts with their source."""
     try:
         collection = _get_collection()
         if collection.count() == 0:

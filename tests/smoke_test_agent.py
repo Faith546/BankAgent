@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain_core.utils.function_calling import convert_to_openai_tool
 from langchain_ollama import ChatOllama
 
 from src.agent.graph import TOOLS, build_agent_graph, make_initial_state
@@ -26,7 +27,7 @@ from src.config import (
     OLLAMA_REASONING,
     OLLAMA_TEMPERATURE,
 )
-from src.skills.contracts import ok
+from src.skills.contracts import ok, parse_response
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -144,6 +145,17 @@ def run_golden_benchmark(limit: int | None = None) -> int:
 
     graph = build_agent_graph(with_interrupt=False)
     passed_count = 0
+    strict_count = 0
+    total_tool_calls = 0
+    total_tool_errors = 0
+
+    # costo fijo de cada llamada: prompt de sistema + esquemas de las tools (aprox. 4 chars/token)
+    sys_chars = len(SYSTEM_PROMPT)
+    tools_chars = sum(len(json.dumps(convert_to_openai_tool(t))) for t in TOOLS)
+    print(
+        f"\nPROMPT FIJO: sistema={sys_chars} chars + tools={tools_chars} chars "
+        f"(~{(sys_chars + tools_chars) // 4} tokens)"
+    )
 
     print(f"\nEJECUTANDO BENCHMARK GOLDEN DATASET ({len(cases)} casos) | Modelo: {OLLAMA_MODEL}")
     print("=" * 72)
@@ -166,11 +178,30 @@ def run_golden_benchmark(limit: int | None = None) -> int:
         if ok:
             passed_count += 1
 
+        # criterio estricto (informativo): todas las claves, ignorando comas de miles
+        plano = answer.lower().replace(",", "")
+        claves = case["palabras_clave_esperadas"]
+        estrictas = [kw for kw in claves if kw.lower().replace(",", "") in plano]
+        if len(estrictas) == len(claves) and guardrail_ok:
+            strict_count += 1
+
+        # tool calls y errores del contrato (status=error) en este caso
+        respuestas = [
+            parse_response(str(m.content))
+            for m in res.get("messages", [])
+            if isinstance(m, ToolMessage)
+        ]
+        n_tools = len(respuestas)
+        n_err = sum(1 for r in respuestas if r is not None and r.status == "error")
+        total_tool_calls += n_tools
+        total_tool_errors += n_err
+
         status = "PASS" if ok else "FAIL"
         print(
             f"[{status}] {cid} (N{case['nivel']}) | {elapsed:.1f}s | "
             f"ctx={tu.get('prompt_eval_count', 0)}/{tu.get('num_ctx', OLLAMA_NUM_CTX)} | "
-            f"calls={tu.get('total_calls', 0)} | guardrail={guardrail_ok} | hits={hits}"
+            f"calls={tu.get('total_calls', 0)} | tools={n_tools} err={n_err} | "
+            f"guardrail={guardrail_ok} | hits={hits} | strict={len(estrictas)}/{len(claves)}"
         )
         if not ok:
             print(f"       Respuesta: {answer[:180]!r}")
@@ -178,6 +209,10 @@ def run_golden_benchmark(limit: int | None = None) -> int:
     print("=" * 72)
     pct = (passed_count / len(cases)) * 100
     print(f"SCORE FINAL BENCHMARK: {passed_count}/{len(cases)} ({pct:.1f}%)")
+    print(
+        f"SCORE ESTRICTO (todas las claves): {strict_count}/{len(cases)} | "
+        f"tool calls={total_tool_calls} | errores de tool={total_tool_errors}"
+    )
     return 0 if passed_count == len(cases) else 1
 
 
