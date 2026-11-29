@@ -173,15 +173,16 @@ def run_golden_benchmark(limit: int | None = None) -> int:
         guardrail_ok = res.get("guardrail_passed", True)
 
         # Verifica si al menos una cifra esperada o palabra clave aparece en la respuesta
-        hits = [kw for kw in case["palabras_clave_esperadas"] if kw.lower() in answer.lower()]
+        # se comparan sin comas de miles: "349,559,488.69" y "349559488.69" son la misma cifra
+        plano = answer.lower().replace(",", "")
+        claves = case["palabras_clave_esperadas"]
+        hits = [kw for kw in claves if kw.lower().replace(",", "") in plano]
         ok = len(hits) > 0 and guardrail_ok
         if ok:
             passed_count += 1
 
-        # criterio estricto (informativo): todas las claves, ignorando comas de miles
-        plano = answer.lower().replace(",", "")
-        claves = case["palabras_clave_esperadas"]
-        estrictas = [kw for kw in claves if kw.lower().replace(",", "") in plano]
+        # criterio estricto (informativo): todas las claves esperadas
+        estrictas = hits
         if len(estrictas) == len(claves) and guardrail_ok:
             strict_count += 1
 
@@ -205,6 +206,14 @@ def run_golden_benchmark(limit: int | None = None) -> int:
         )
         if not ok:
             print(f"       Respuesta: {answer[:180]!r}")
+            # diagnóstico: qué pidió el modelo a las tools y qué cifras no respaldó el guardrail
+            for m in res.get("messages", []):
+                for tc in getattr(m, "tool_calls", None) or []:
+                    print(f"       tool: {tc.get('name')} {tc.get('args')}")
+            for issue in res.get("guardrail_issues") or []:
+                pos = answer.find(str(issue).lstrip("-"))
+                trozo = answer[max(0, pos - 60) : pos + 60] if pos >= 0 else "(no encontrado)"
+                print(f"       guardrail_issue {issue}: ...{trozo!r}...")
 
     print("=" * 72)
     pct = (passed_count / len(cases)) * 100

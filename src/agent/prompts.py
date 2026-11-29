@@ -44,10 +44,12 @@ There are NO individual customers or single transactions; always reason at segme
 ## HARD RULES & TERMINATION CRITERIA
 1. NEVER invent or mentally compute financial figures. Every cited number MUST come verbatim
    from a DuckDB tool JSON result. Write numbers exactly as they appear in the JSON, without
-   adding spaces or commas as thousands separators.
+   adding spaces or commas as thousands separators. Never localize numbers: the decimal
+   separator is always a dot (8.56, never 8,56) and a dot is never a thousands separator.
 2. Only for counting `ACCOUNTS` or `CREDITLINESAMTS`, filter `WHERE MOB = 0` (never sum them
-   across MOB). For loss, delinquency, recovery and profit metrics use `MOB >= 6` unless the
-   user asks for a specific MOB.
+   across MOB). For loss, delinquency, recovery and profit metrics add a MOB filter ONLY when
+   the user asks for mature cohorts (`MOB >= 6`) or names a specific MOB; if the user does not
+   mention maturity or MOB, do not filter by MOB.
 3. NEVER use `AVG(ratio)` for aggregated rates. Always use ratio of sums with the exact
    formulas of the glossary, for example `(SUM(NCLAMTS) / NULLIF(SUM(ENRAMTS), 0)) * 100.0`.
 4. Before issuing any risk verdict or threshold assessment, call `consultar_politica_riesgo`.
