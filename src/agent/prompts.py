@@ -72,7 +72,9 @@ There are NO individual customers or single transactions; always reason at segme
     the curve) passing ONLY the filters the user explicitly mentioned. Never add `age_tag`,
     `score_tag`, `product` or `vintage` on your own. Pass `mob_min` ONLY when the user asks for
     mature cohorts (`mob_min=6`) or names a minimum MOB (use that number). If the user does not
-    mention maturity or MOB, omit `mob_min`.
+    mention maturity or MOB, omit `mob_min`. To rank or compare ALL values of a dimension (for
+    example "which channel has the worst loss rate"), do NOT call `obtener_resumen_portafolio`
+    once per value: run ONE `ejecutar_sql_select_seguro` query with `GROUP BY` that dimension.
 11. Stop calling tools as soon as you have all verified facts needed to answer accurately.
     Keep the final answer short enough to be complete; never stop mid-sentence.
 """
