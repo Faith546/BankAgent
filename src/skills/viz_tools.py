@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any, Literal, Optional
 
@@ -13,7 +12,8 @@ from plotly.subplots import make_subplots
 from pydantic import BaseModel, Field
 
 from src.config import CASES_DIR, DUCKDB_PATH, MAX_NCL_RATE_PCT, MAX_OVER30_RATE_PCT
-from src.skills.cubo_sql_tools import _build_where_clause
+from src.skills.contracts import ok, safe_tool
+from src.skills.cubo_sql_tools import _build_where_clause, validate_cube_filters
 
 ChartType = Literal[
     "curva_maduracion_s",
@@ -361,6 +361,7 @@ def build_plotly_figure(
 
 
 @tool(args_schema=VizInput)
+@safe_tool
 def generar_grafica_portafolio(
     tipo_grafica: ChartType,
     case_id: str = "CASO-2026-0001",
@@ -368,6 +369,13 @@ def generar_grafica_portafolio(
     export_png: bool = True,
 ) -> str:
     """Genera una gráfica financiera de Plotly y la exporta en PNG y JSON dentro del caso."""
+    f = filtros or {}
+    err = validate_cube_filters(
+        f.get("channel"), f.get("age_tag"), f.get("score_tag"), f.get("product"), f.get("vintage")
+    )
+    if err is not None:
+        return err
+
     charts_dir: Path = CASES_DIR / case_id / "charts"
     charts_dir.mkdir(parents=True, exist_ok=True)
 
@@ -377,20 +385,23 @@ def generar_grafica_portafolio(
 
     json_path.write_text(fig.to_json(), encoding="utf-8")
     png_status = "skipped"
+    png_error = None
     if export_png:
         png_status = "ok"
         try:
             fig.write_image(str(png_path), width=1200, height=700, scale=2)
         except Exception as exc:  # noqa: BLE001
-            png_status = f"error_kaleido: {exc}"
+            # el JSON de Plotly sí se generó, así que es un éxito parcial y no un error de la tool
+            png_status = "error"
+            png_error = f"kaleido: {str(exc)[:300]}"
 
-    return json.dumps(
-        {
-            "tipo_grafica": tipo_grafica,
-            "case_id": case_id,
-            "ruta_png": str(png_path),
-            "ruta_plotly_json": str(json_path),
-            "png_status": png_status,
-        },
-        ensure_ascii=False,
-    )
+    data = {
+        "tipo_grafica": tipo_grafica,
+        "case_id": case_id,
+        "ruta_png": str(png_path),
+        "ruta_plotly_json": str(json_path),
+        "png_status": png_status,
+    }
+    if png_error:
+        data["png_error"] = png_error
+    return ok(data)

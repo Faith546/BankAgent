@@ -128,7 +128,9 @@ def test_viz_and_report_tools_generate_outputs() -> None:
                 "export_png": False,
             }
         )
-        viz = json.loads(viz_str)
+        viz_resp = json.loads(viz_str)
+        assert viz_resp["status"] == "ok"
+        viz = viz_resp["data"]
         assert viz["ruta_plotly_json"].endswith(".json")
 
         rep_str = compilar_entregables_ejecutivos.invoke(
@@ -174,7 +176,9 @@ def test_viz_and_report_tools_generate_outputs() -> None:
                 ],
             }
         )
-        rep = json.loads(rep_str)
+        rep_resp = json.loads(rep_str)
+        assert rep_resp["status"] == "ok"
+        rep = rep_resp["data"]
         assert rep["ruta_docx"].endswith(".docx")
         assert rep["ruta_pptx"].endswith(".pptx")
         assert rep["ruta_pdf"] and rep["ruta_pdf"].endswith(".pdf")
@@ -186,6 +190,24 @@ def test_viz_and_report_tools_generate_outputs() -> None:
         case_dir = CASES_DIR / test_case
         if case_dir.exists():
             shutil.rmtree(case_dir, ignore_errors=True)
+
+
+def test_viz_tool_rejects_invalid_filters_with_contract() -> None:
+    """La gráfica no debe dibujarse vacía con un filtro inválido: responde INVALID_FILTER."""
+    payload = json.loads(
+        generar_grafica_portafolio.invoke(
+            {
+                "tipo_grafica": "curva_maduracion_s",
+                "case_id": "CASO-TEST-0002",
+                "filtros": {"channel": "Sucursal"},
+                "export_png": False,
+            }
+        )
+    )
+    assert payload["status"] == "error"
+    assert payload["error"]["code"] == "INVALID_FILTER"
+    assert "Branch" in payload["error"]["disponibles"]
+    assert not (CASES_DIR / "CASO-TEST-0002").exists()
 
 
 def test_guardrail_verifies_numbers() -> None:

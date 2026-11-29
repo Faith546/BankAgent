@@ -985,7 +985,7 @@ def main() -> None:
                                         "export_png": True,
                                     }
                                 )
-                            )
+                            )["data"]
                             estado_riesgo = (
                                 "FUERA DE APETITO"
                                 if ncl_val > MAX_NCL_RATE_PCT or over30_val > MAX_OVER30_RATE_PCT
@@ -1093,7 +1093,7 @@ def main() -> None:
                                         "tabla_metricas": tabla_payload,
                                     }
                                 )
-                            )
+                            )["data"]
                             save_case_artifacts(
                                 case["case_id"],
                                 st.session_state["sql_queries"],
