@@ -19,8 +19,9 @@
 | 9 | [Contexto Vivo (ADRs y Handoffs)](contexto/README.md) | `contexto/` | Decisiones técnicas acumuladas, benchmarks y notas por issue |
 | 10 | [Guía de Arranque Local](guias/guia_arranque_local.md) | `guias/` | Configuración y ajustes locales (RTX 4070 / 8 GB VRAM) |
 | 11 | [Guía: Servidor Remoto con GPU](guias/guia_servidor_remoto.md) | `guias/` | Túnel SSH a la estación del Tec, `.env`, datos, Streamlit y problemas frecuentes |
-| 12 | [Backlog de Issues del Equipo](planeacion/ISSUES.md) | `planeacion/` | Las 13 issues oficiales (`Jose`, `Fab`, `Diego` + equipo) con criterios de aceptación |
-| 13 | [Contexto Maestro MVP](arquitectura/MVP_CONTEXT_AGENT_BANAMEX.md) y [TASKS](planeacion/TASKS.md) | `arquitectura/` · `planeacion/` | Especificación original del cubo y progreso por etapas |
+| 12 | [Contrato de tools (Issue 3)](contexto/contratos_tools_issue3.md) | `contexto/` | Sobre `status/data/error`, códigos de error, cambios de prompt y benchmark antes/después |
+| 13 | [Backlog de Issues del Equipo](planeacion/ISSUES.md) | `planeacion/` | Las 13 issues oficiales (`Jose`, `Fab`, `Diego` + equipo) con criterios de aceptación |
+| 14 | [Contexto Maestro MVP](arquitectura/MVP_CONTEXT_AGENT_BANAMEX.md) y [TASKS](planeacion/TASKS.md) | `arquitectura/` · `planeacion/` | Especificación original del cubo y progreso por etapas |
 
 ---
 
@@ -36,6 +37,7 @@ docs/
 ├── contexto/
 │   ├── README.md                              # Contexto vivo: ADRs, handoffs y benchmarks
 │   └── benchmark_servidor_remoto_issue13.md   # Benchmark local vs. servidor remoto (issue 13)
+│   └── contratos_tools_issue3.md              # Contrato común de tools: códigos y benchmark (issue 3)
 ├── guias/
 │   ├── BUENAS_PRACTICAS.md                    # PEP 8, contratos, sandbox, SQL y testing
 │   ├── COLABORACION_Y_CONTEXTO_IA.md          # Flujo Git y protocolo para humanos e IA

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import base64
 import html
-import json
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
@@ -29,6 +28,7 @@ from pptx.util import Inches, Pt
 from pydantic import BaseModel, Field
 
 from src.config import CASES_DIR, MAX_NCL_RATE_PCT, MAX_OVER30_RATE_PCT, TEMPLATES_DIR
+from src.skills.contracts import ok, safe_tool
 
 # ---------------------------------------------------------------------------
 # Paleta Corporativa Banamex (coherente con .streamlit/config.toml)
@@ -964,6 +964,7 @@ def _build_html_and_pdf(out_html: Path, out_pdf: Path, data: ReportInput) -> str
 
 
 @tool(args_schema=ReportInput)
+@safe_tool
 def compilar_entregables_ejecutivos(
     case_id: str,
     titulo: str,
@@ -1005,7 +1006,7 @@ def compilar_entregables_ejecutivos(
     _build_pptx(out_pptx, payload)
     pdf_path = _build_html_and_pdf(out_html, out_pdf, payload)
 
-    return json.dumps(
+    return ok(
         {
             "case_id": case_id,
             "ruta_docx": str(out_docx),
@@ -1015,8 +1016,7 @@ def compilar_entregables_ejecutivos(
             "slides_generadas": 5,
             "formato": "16:9 Widescreen",
             "graficas_incluidas": [p for p in payload.rutas_graficas if Path(p).exists()],
-        },
-        ensure_ascii=False,
+        }
     )
 
 
