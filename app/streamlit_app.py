@@ -30,7 +30,9 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.agent.graph import build_agent_graph, make_initial_state  # noqa: E402
+from src.agent.guardrails import explicar_cifras  # noqa: E402
 from src.config import (  # noqa: E402
+    APRENDIZAJE_CADA_PREGUNTAS,
     DUCKDB_PATH,
     HISTORIAL_CHARS,
     MAX_NCL_RATE_PCT,
@@ -43,6 +45,7 @@ from src.config import (  # noqa: E402
     VALID_CHANNELS,
 )
 from src.skills.cubo_sql_tools import obtener_resumen_portafolio  # noqa: E402
+from src.skills.estadistica_tools import notas_de_madurez  # noqa: E402
 from src.skills.git_governance import (  # noqa: E402
     commit_ai_draft,
     commit_human_approval,
@@ -70,6 +73,7 @@ from src.skills.viz_tools import (  # noqa: E402
     ChartType,
     build_plotly_figure,
     generar_grafica_portafolio,
+    graficas_del_agente,
 )
 
 # editor del reporte, un componente propio que deja escribir directo en la vista previa
@@ -388,9 +392,10 @@ def _grafica_en_pantalla(chat) -> dict[str, Any] | None:
 
 
 def _send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=None) -> None:
-    # limpiamos y aprendemos en segundo plano con la primera pregunta y luego cada 6
+    # limpiamos y aprendemos en segundo plano con la primera pregunta y luego cada
+    # APRENDIZAJE_CADA_PREGUNTAS preguntas
     st.session_state["preguntas_sesion"] = st.session_state.get("preguntas_sesion", 0) + 1
-    if st.session_state["preguntas_sesion"] % 6 == 1:
+    if (st.session_state["preguntas_sesion"] - 1) % APRENDIZAJE_CADA_PREGUNTAS == 0:
         threading.Thread(
             target=_limpiar_en_fondo, args=(_candado_limpieza(),), daemon=True
         ).start()
@@ -448,7 +453,7 @@ def _send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica
             else:
                 rag_dinamico.guardar_documento(chat["id"], archivo.name, texto)
                 chat["documento"] = {"nombre": archivo.name}
-                fragmentos = rag_dinamico.buscar(chat["id"], user_q)
+                fragmentos = rag_dinamico.buscar(user_q)
                 answer = responder_con_documentos(user_q, fragmentos, historial, modelo, estilo)
         except Exception as exc:  # noqa: BLE001
             answer = f"No se pudo leer el documento. {exc}"
@@ -528,13 +533,13 @@ def _send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica
             answer = f"No se pudo generar la gráfica. {exc}"
 
     else:
-        # Pasamos la conversacion y fragmentos de documentos del chat para mantener el hilo
+        # Pasamos la conversacion y fragmentos de los documentos de todos los chats
         fragmentos = ""
-        if chat.get("documento"):
-            try:
-                fragmentos = rag_dinamico.buscar(chat["id"], user_q)
-            except Exception as exc:  # noqa: BLE001
-                print("no se pudo buscar en el rag", exc)
+        try:
+            if rag_dinamico.tiene_documentos():
+                fragmentos = rag_dinamico.buscar(user_q)
+        except Exception as exc:  # noqa: BLE001
+            print("no se pudo buscar en el rag", exc)
         # le pegamos a la pregunta el estilo que escogio la politica
         prompt_agente = f"{user_q}\n\n{aprendizaje.acciones[accion]}"
         if historial or fragmentos:
@@ -542,7 +547,9 @@ def _send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica
             prompt_agente = (
                 "Conversación previa, úsala solo para referencias como esas cifras o y Branch. "
                 "Si la pregunta actual se entiende sola, respóndela completa "
-                "sin limitarte a lo anterior.\n"
+                "sin limitarte a lo anterior y no le agregues canal, edad, score ni producto "
+                "que no mencione. No copies cifras ni notas de madurez de respuestas "
+                "anteriores.\n"
                 f"{historial}\n\n"
             )
             if fragmentos:
@@ -568,6 +575,19 @@ def _send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica
                     "El agente no alcanzó a escribir la respuesta, "
                     "intenta preguntarlo de otra forma."
                 )
+            # si el agente hizo graficas tambien las mandamos a Resultados para que se vean
+            # si una skill comparo cosechas y el modelo no escribio su nota de madurez la pegamos
+            for nota in notas_de_madurez(res.get("messages", [])):
+                if nota not in answer:
+                    answer += f"\n\n{nota}"
+            figuras_agente = graficas_del_agente(res.get("messages", []))
+            if figuras_agente:
+                _agregar_resultado(
+                    chat,
+                    {"tipo": "grafica", "titulo": user_q, "figuras": figuras_agente},
+                    "Tu gráfica está lista en la pestaña Resultados",
+                )
+                answer += "\n\nLa gráfica está en la pestaña Resultados."
             # Si respondio con tablas las pasamos a Resultados y en chat queda la explicacion
             answer, tablas = _separar_tablas(answer)
             if tablas:
@@ -578,9 +598,20 @@ def _send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica
                 )
                 answer += "\n\nLa tabla está en la pestaña Resultados."
             if not res.get("guardrail_passed", True):
+                # avisamos sin asustar y decimos que cuenta hizo el modelo para sacar cada cifra
+                cifras = res.get("guardrail_issues", [])
+                cuentas = explicar_cifras(
+                    res.get("draft_dictamen", ""), res.get("evidence", []), cifras
+                )
+                detalle = ", ".join(
+                    f"{c} (sale de {cuentas[c]})"
+                    if cuentas.get(c)
+                    else f"{c} (no encontramos de dónde salió)"
+                    for c in cifras
+                )
                 answer += (
-                    "\n\n> :material/warning: *Aviso guardrail:* Algunas cifras no coincidieron "
-                    f"exactamente con JSON: {', '.join(res.get('guardrail_issues', []))}"
+                    "\n\n> :material/fact_check: *Para revisar:* estas cifras las calculó el "
+                    f"modelo y no vienen directo de la base de datos, {detalle}"
                 )
         except Exception as exc:  # noqa: BLE001
             answer = (
@@ -705,16 +736,12 @@ def _render_sidebar() -> dict[str, Any] | None:
             probabilidades = tabla_estilos.get("probabilidades", {})
             if set(probabilidades) != set(aprendizaje.acciones):
                 probabilidades = aprendizaje.softmax({a: 0.0 for a in aprendizaje.acciones})
-            nombres_estilos = {
-                "corta": "Respuesta corta",
-                "detallada": "Respuesta detallada",
-                "con_tabla": "Con tabla",
-            }
             for estilo, probabilidad in probabilidades.items():
-                st.progress(probabilidad, text=f"{nombres_estilos[estilo]} {probabilidad:.0%}")
+                nombre = aprendizaje.nombres_acciones.get(estilo, estilo)
+                st.progress(probabilidad, text=f"{nombre} {probabilidad:.0%}")
             st.caption(
                 f"Aprendido de {tabla_estilos.get('n', 0)} respuestas "
-                "(se actualiza cada 6 preguntas)."
+                f"(se actualiza cada {APRENDIZAJE_CADA_PREGUNTAS} preguntas)."
             )
 
         st.divider()

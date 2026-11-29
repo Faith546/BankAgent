@@ -107,3 +107,42 @@ def verify_response_numbers(
             ungrounded.append(match)
 
     return len(ungrounded) == 0, ungrounded
+
+
+def explicar_cifras(
+    response_text: str,
+    evidence_items: list[Any],
+    cifras: list[str],
+    tolerance: float = 0.05,
+) -> dict[str, str | None]:
+    """Para cada cifra no verificada busca la suma o resta de dos cifras verificadas que la da."""
+    texto = re.sub(r"[\u2012\u2013\u2014\u2212]", "-", response_text)
+    evidencia = extract_numbers_from_evidence(evidence_items)
+    # solo usamos las cifras verificadas que el modelo escribio, asi la cuenta es la suya
+    citadas: list[tuple[str, float]] = []
+    for match in _NUMBER_REGEX.findall(texto):
+        valor = float(match.replace(",", ""))
+        verificada = any(abs(valor - ref) <= tolerance for ref in evidencia)
+        if verificada and all(match != m for m, _ in citadas):
+            citadas.append((match, valor))
+
+    explicaciones: dict[str, str | None] = {}
+    for cifra in cifras:
+        objetivo = float(cifra.replace(",", ""))
+        explicaciones[cifra] = None
+        for texto_a, a in citadas:
+            for texto_b, b in citadas:
+                if texto_a == texto_b:
+                    continue
+                # resta a - b, en valor absoluto porque el modelo suele dar la diferencia positiva
+                if abs(abs(a - b) - abs(objetivo)) <= tolerance:
+                    mayor, menor = (texto_a, texto_b) if a >= b else (texto_b, texto_a)
+                    explicaciones[cifra] = f"{mayor} - {menor}"
+                # suma a + b
+                elif abs((a + b) - objetivo) <= tolerance:
+                    explicaciones[cifra] = f"{texto_a} + {texto_b}"
+                if explicaciones[cifra]:
+                    break
+            if explicaciones[cifra]:
+                break
+    return explicaciones

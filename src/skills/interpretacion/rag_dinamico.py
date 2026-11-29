@@ -49,20 +49,18 @@ def guardar_documento(chat_id, nombre, texto):
     return len(pedazos)
 
 
-def tiene_documentos(chat_id):
-    coleccion = obtener_coleccion()
-    return len(coleccion.get(where={"chat_id": chat_id}, limit=1)["ids"]) > 0
+def tiene_documentos():
+    # revisamos si hay algun documento guardado en cualquier chat
+    return obtener_coleccion().count() > 0
 
 
-def buscar(chat_id, pregunta, cuantos=4):
-    # buscamos solo en los documentos de este chat
+def buscar(pregunta, cuantos=4):
+    # buscamos en los documentos de todos los chats para que se acuerde aunque sea otro chat
     coleccion = obtener_coleccion()
-    total = len(coleccion.get(where={"chat_id": chat_id})["ids"])
+    total = coleccion.count()
     if total == 0:
         return ""
-    res = coleccion.query(
-        query_texts=[pregunta], n_results=min(cuantos, total), where={"chat_id": chat_id}
-    )
+    res = coleccion.query(query_texts=[pregunta], n_results=min(cuantos, total))
     partes = []
     for doc, meta in zip(res["documents"][0], res["metadatas"][0]):
         partes.append(f"Documento {meta['nombre']}, fragmento {meta['pedazo'] + 1}\n{doc}")
