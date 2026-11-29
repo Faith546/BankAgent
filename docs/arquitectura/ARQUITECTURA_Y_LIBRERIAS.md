@@ -58,7 +58,7 @@ flowchart TD
 | Librería | Qué hace | Dónde y cómo se conecta en `BankAgent` | Por qué se eligió |
 | :--- | :--- | :--- | :--- |
 | **`ollama`** / **`langchain-ollama`** | Cliente y puente hacia el servidor local de Ollama (`OLLAMA_BASE_URL`, por defecto `http://localhost:11434`; puede apuntar al servidor con GPU y se valida al arrancar con `validate_ollama_base_url`). | `ChatOllama` en [`src/agent/graph.py`](../../src/agent/graph.py) invoca `qwen3.5:9b` con `temperature=0.0`, `reasoning=False` (`think: False`), `num_ctx=16384` y `.bind_tools(TOOLS)`. | 100% privado/local (cero APIs cloud), soporta *tool calling* nativo estructurado y permite apagar el modo *thinking* para evitar respuestas vacías. |
-| **`langchain-core`** + **`pydantic`** | Definición de mensajes (`SystemMessage`, `HumanMessage`, `ToolMessage`), decorador `@tool` y contratos tipados (`BaseModel`). | Todas las herramientas en `src/skills/` usan `@tool(args_schema=...)` (ej. `FiltroCuboInput`, `SqlSelectInput`, `ReportInput`, `KpiCard`). | Define **contratos estrictos** entre el LLM y Python: tipos, descripciones (en inglés para ahorrar ~1.8x tokens) y validación automática. |
+| **`langchain-core`** + **`pydantic`** | Definición de mensajes (`SystemMessage`, `HumanMessage`, `ToolMessage`), decorador `@tool` y contratos tipados (`BaseModel`). | Todas las herramientas en `src/skills/` usan `@tool(args_schema=...)` (ej. `FiltroCuboInput`, `SqlSelectInput`, `ReportInput`, `KpiCard`) y responden con el sobre común de [`src/skills/contracts.py`](../../src/skills/contracts.py) (`ok`, `empty`, `fail`, `@safe_tool`). | Define **contratos estrictos** entre el LLM y Python: tipos, descripciones (en inglés para ahorrar ~1.8x tokens) y validación automática. |
 | **`langgraph`** + **`langgraph-checkpoint-sqlite`** | Orquestador basado en grafo de estados (`StateGraph`) con ciclos y persistencia en SQLite (`SqliteSaver`). | [`src/agent/graph.py`](../../src/agent/graph.py) conecta los nodos `agent` $\leftrightarrow$ `tools` $\rightarrow$ `guardrail` $\rightarrow$ `human_review`, guardando cada estado en `data/state/checkpoints.db`. | Reemplaza al antiguo `initialize_agent` de LangChain: da control explícito del bucle `while`, permite autocorrección de SQL, antirrepetición y pausas **Human-in-the-Loop**. |
 
 ### Capa 3 — Memoria Normativa (RAG)
@@ -79,7 +79,7 @@ flowchart TD
 | Librería | Qué hace | Dónde y cómo se conecta en `BankAgent` | Por qué se eligió |
 | :--- | :--- | :--- | :--- |
 | **`streamlit`** | Framework web en Python para apps de analítica e IA. | [`app/streamlit_app.py`](../../app/streamlit_app.py) + [`.streamlit/config.toml`](../../.streamlit/config.toml) (tema corporativo Banamex light/dark + sidebar Navy, KPI cards, tabs, pills y chat). | Permite iterar una consola ejecutiva híbrida completa en Python puro sin mantener un frontend React/Nginx separado. |
-| **`pytest`** + **`ruff`** | Pruebas automatizadas y linter/formateador PEP 8 (`line-length = 99`). | [`tests/test_db_reading.py`](../../tests/test_db_reading.py), [`tests/test_skills_and_guardrails.py`](../../tests/test_skills_and_guardrails.py) y [`tests/test_pr14_modules.py`](../../tests/test_pr14_modules.py) (27 pruebas unitarias), ejecutadas automáticamente en [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) junto a `ruff`. Complementado con [`tests/smoke_test_agent.py`](../../tests/smoke_test_agent.py). | Garantiza calidad PEP 8 y cero regresiones en cada PR; además mide el desempeño real del LLM sobre el Golden Dataset de 10 casos. |
+| **`langchain-core`** + **`pydantic`** | Definición de mensajes (`SystemMessage`, `HumanMessage`, `ToolMessage`), decorador `@tool` y contratos tipados (`BaseModel`). | Todas las herramientas en `src/skills/` usan `@tool(args_schema=...)` (ej. `FiltroCuboInput`, `SqlSelectInput`, `ReportInput`, `KpiCard`) y responden con el sobre común de [`src/skills/contracts.py`](../../src/skills/contracts.py) (`ok`, `empty`, `fail`, `@safe_tool`). | Define **contratos estrictos** entre el LLM y Python: tipos, descripciones (en inglés para ahorrar ~1.8x tokens) y validación automática. |
 
 ---
 
@@ -142,6 +142,10 @@ sequenceDiagram
 6. **Modelo local o en servidor remoto:**
    * `OLLAMA_BASE_URL` (en `.env` o variable de entorno) decide dónde corre el modelo: `http://localhost:11434` o la dirección del servidor con GPU. Se valida al arrancar (`validate_ollama_base_url` en `src/config.py`, solo `http://host[:puerto]`) y `tests/check_ollama_connection.py` verifica conectividad, modelos instalados y VRAM.
    * Solo el modelo vive en el servidor: DuckDB, ChromaDB y las tools siguen corriendo donde se ejecuta el código. Guía: [`guia_servidor_remoto.md`](../guias/guia_servidor_remoto.md). Resultados medidos: [`benchmark_servidor_remoto_issue13.md`](../contexto/benchmark_servidor_remoto_issue13.md).
+
+7. **Contrato común de respuesta de las tools:**
+   * Todas las tools del agente responden con el mismo sobre `{"status": "ok|empty|error", "data": ..., "error": ...}` definido en [`src/skills/contracts.py`](../../src/skills/contracts.py) (`ok`, `empty`, `fail` y el decorador `@safe_tool`). Ninguna excepción llega al LLM sin estructura: los fallos regresan como `status: "error"` con un código de `ErrorCode` (por ejemplo `INVALID_FILTER` con `disponibles`).
+   * Los consumidores en Python leen los resultados dentro de `data`. Detalle de códigos, cambios de prompt y benchmark antes/después: [`contratos_tools_issue3.md`](../contexto/contratos_tools_issue3.md).
 ---
 
 ## 5. Roadmap de Evolución del Equipo
