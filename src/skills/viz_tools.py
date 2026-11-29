@@ -12,7 +12,7 @@ from plotly.subplots import make_subplots
 from pydantic import BaseModel, Field
 
 from src.config import CASES_DIR, DUCKDB_PATH, MAX_NCL_RATE_PCT, MAX_OVER30_RATE_PCT
-from src.skills.contracts import ok, safe_tool
+from src.skills.contracts import ok, parse_response, safe_tool
 from src.skills.cubo_sql_tools import _build_where_clause, validate_cube_filters
 
 ChartType = Literal[
@@ -405,3 +405,19 @@ def generar_grafica_portafolio(
     if png_error:
         data["png_error"] = png_error
     return ok(data)
+
+
+def graficas_del_agente(mensajes: list[Any]) -> list[str]:
+    """Regresa en json las graficas que el agente genero con generar_grafica_portafolio."""
+    figuras = []
+    for mensaje in mensajes:
+        # solo nos sirven las respuestas de la herramienta de graficas que salieron bien
+        if getattr(mensaje, "name", None) != "generar_grafica_portafolio":
+            continue
+        respuesta = parse_response(getattr(mensaje, "content", ""))
+        if respuesta is None or respuesta.status != "ok":
+            continue
+        ruta = Path(respuesta.data.get("ruta_plotly_json", ""))
+        if ruta.is_file():
+            figuras.append(ruta.read_text(encoding="utf-8"))
+    return figuras

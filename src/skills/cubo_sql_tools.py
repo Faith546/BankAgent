@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from src.config import (
     DUCKDB_PATH,
+    TEXT_COLUMNS,
     VALID_AGE_TAGS,
     VALID_CHANNELS,
     VALID_PRODUCTS,
@@ -144,6 +145,157 @@ def _build_where_clause(
 def _round_row(row: dict[str, Any]) -> dict[str, Any]:
     """Rounds floats to 2 decimal places for JSON consistency."""
     return {k: round(v, 2) if isinstance(v, float) else v for k, v in row.items()}
+
+
+# numerador y denominador de cada tasa del glosario, asi todas las skills usan la misma formula
+METRICAS_TASA: dict[str, tuple[str, str]] = {
+    "ncl_rate_pct": ("SUM(NCLAMTS)", "SUM(ENRAMTS)"),
+    "over30_rate_pct": ("SUM(OVER30AMTS)", "SUM(ENRAMTS)"),
+    "recovery_rate_pct": ("SUM(RECOVERYAMTS)", "SUM(GCLAMTS)"),
+    "yield_rate_pct": ("SUM(REVENUE)", "SUM(ENRAMTS)"),
+    "net_roa_pct": ("SUM(REVENUE) - SUM(NCLAMTS) - SUM(EXPENSES_TOTAL)", "SUM(ENRAMTS)"),
+}
+
+# columnas por las que dejamos agrupar, nunca texto libre del modelo dentro del SQL
+COLUMNAS_AGRUPABLES: tuple[str, ...] = ("VINTAGE", "MOB", *TEXT_COLUMNS)
+
+
+def consultar_componentes_tasa(
+    metrica: str,
+    vintage_desde: int,
+    vintage_hasta: int,
+    agrupar_por: str = "VINTAGE",
+    channel: Optional[str] = None,
+    age_tag: Optional[str] = None,
+    score_tag: Optional[str] = None,
+    product: Optional[str] = None,
+    mob_min: Optional[int] = None,
+    mob_max: Optional[int] = None,
+) -> list[dict[str, Any]]:
+    """Regresa numerador y denominador de una tasa agrupados por una columna del cubo."""
+    if metrica not in METRICAS_TASA or agrupar_por not in COLUMNAS_AGRUPABLES:
+        raise ValueError("Metrica o columna de agrupacion fuera del catalogo.")
+    numerador, denominador = METRICAS_TASA[metrica]
+    where_sql, params = _build_where_clause(channel, age_tag, score_tag, product, None, mob_min)
+    # sumamos el rango de cosechas al filtro de siempre
+    rango = "VINTAGE BETWEEN ? AND ?"
+    where_sql = f"{where_sql} AND {rango}" if where_sql else f"WHERE {rango}"
+    params = [*params, vintage_desde, vintage_hasta]
+    # cortamos en un MOB maximo para comparar cosechas a la misma edad
+    if mob_max is not None:
+        where_sql = f"{where_sql} AND MOB <= ?"
+        params.append(int(mob_max))
+
+    con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
+    try:
+        cursor = con.execute(
+            f"""
+            SELECT
+                {agrupar_por} AS grupo,
+                {numerador} AS numerador,
+                {denominador} AS denominador
+            FROM v_cubo_metricas
+            {where_sql}
+            GROUP BY {agrupar_por}
+            ORDER BY {agrupar_por}
+            """,
+            params,
+        )
+        return [
+            {"grupo": r[0], "numerador": float(r[1] or 0.0), "denominador": float(r[2] or 0.0)}
+            for r in cursor.fetchall()
+        ]
+    finally:
+        con.close()
+
+
+def consultar_mob_comun(
+    vintage_desde: int,
+    vintage_hasta: int,
+    channel: Optional[str] = None,
+    age_tag: Optional[str] = None,
+    score_tag: Optional[str] = None,
+    product: Optional[str] = None,
+    mob_min: Optional[int] = None,
+) -> int | None:
+    """Regresa el MOB maximo al que llegan todas las cosechas del rango, el de la mas joven."""
+    where_sql, params = _build_where_clause(channel, age_tag, score_tag, product, None, mob_min)
+    rango = "VINTAGE BETWEEN ? AND ?"
+    where_sql = f"{where_sql} AND {rango}" if where_sql else f"WHERE {rango}"
+    params = [*params, vintage_desde, vintage_hasta]
+
+    con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
+    try:
+        fila = con.execute(
+            f"""
+            SELECT MIN(mob_maximo)
+            FROM (
+                SELECT VINTAGE, MAX(MOB) AS mob_maximo
+                FROM v_cubo_metricas
+                {where_sql}
+                GROUP BY VINTAGE
+            )
+            """,
+            params,
+        ).fetchone()
+    finally:
+        con.close()
+    return None if fila is None or fila[0] is None else int(fila[0])
+
+
+def consultar_componentes_payback(
+    vintage_desde: int,
+    vintage_hasta: int,
+    channel: Optional[str] = None,
+    age_tag: Optional[str] = None,
+    score_tag: Optional[str] = None,
+    product: Optional[str] = None,
+) -> list[dict[str, Any]]:
+    """Regresa por MOB la utilidad acumulada y el gasto de adquisicion de las cosechas que
+    ya llegaron a ese MOB. REVENUE y NCLAMTS ya vienen acumulados hasta el MOB y los gastos
+    del mes se van sumando por cosecha."""
+    where_sql, params = _build_where_clause(channel, age_tag, score_tag, product)
+    rango = "VINTAGE BETWEEN ? AND ?"
+    where_sql = f"{where_sql} AND {rango}" if where_sql else f"WHERE {rango}"
+    params = [*params, vintage_desde, vintage_hasta]
+    # una cosecha es la combinacion de vintage y todas las dimensiones de texto
+    cosecha = ", ".join(("VINTAGE", *TEXT_COLUMNS))
+
+    con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
+    try:
+        cursor = con.execute(
+            f"""
+            WITH por_cosecha AS (
+                SELECT
+                    MOB,
+                    REVENUE,
+                    NCLAMTS,
+                    SUM(EXPENSES_ECM_VAR + EXPENSES_ECM_FIX)
+                        OVER (PARTITION BY {cosecha} ORDER BY MOB) AS gastos_acumulados,
+                    SUM(EXPENSES_ACQ) OVER (PARTITION BY {cosecha}) AS adquisicion
+                FROM v_cubo_metricas
+                {where_sql}
+            )
+            SELECT
+                MOB,
+                SUM(adquisicion) AS gasto_adquisicion,
+                SUM(REVENUE) - SUM(NCLAMTS) - SUM(gastos_acumulados) AS utilidad_acumulada
+            FROM por_cosecha
+            GROUP BY MOB
+            ORDER BY MOB
+            """,
+            params,
+        )
+        return [
+            {
+                "mob": int(r[0]),
+                "gasto_adquisicion": float(r[1] or 0.0),
+                "utilidad_acumulada": float(r[2] or 0.0),
+            }
+            for r in cursor.fetchall()
+        ]
+    finally:
+        con.close()
 
 
 def validate_readonly_sql(query_sql: str) -> str:

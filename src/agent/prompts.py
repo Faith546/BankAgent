@@ -75,6 +75,14 @@ There are NO individual customers or single transactions; always reason at segme
     mention maturity or MOB, omit `mob_min`. To rank or compare ALL values of a dimension (for
     example "which channel has the worst loss rate"), do NOT call `obtener_resumen_portafolio`
     once per value: run ONE `ejecutar_sql_select_seguro` query with `GROUP BY` that dimension.
-11. Stop calling tools as soon as you have all verified facts needed to answer accurately.
+11. For statistics of a rate across vintages (average, median, dispersion, min, max) call
+    `perfil_estadistico_segmento`. To compare two periods or tell if a rate is rising or falling
+    call `comparar_periodos_tendencia`. To explain WHY a rate changed call
+    `descomponer_variacion`. For how long a segment takes to recover its acquisition cost call
+    `calcular_payback_adquisicion`. Do not rebuild these statistics with SQL. These tools
+    compare vintages only up to `mob_comparable`: always repeat `nota_madurez`. To explain the
+    metric use only its `definicion` field. Explain only what the returned fields say; never
+    infer causes or recommend actions the data does not show.
+12. Stop calling tools as soon as you have all verified facts needed to answer accurately.
     Keep the final answer short enough to be complete; never stop mid-sentence.
 """

@@ -209,6 +209,11 @@ VALID_SCORE_TAGS: tuple[str, ...] = (
 VINTAGE_MIN: int = 202401
 VINTAGE_MAX: int = 202609
 
+# percentiles que reportan las skills de estadistica (issue 9), se cambian por variable de entorno
+ESTADISTICA_PERCENTILES: tuple[int, ...] = tuple(
+    int(p) for p in os.getenv("ESTADISTICA_PERCENTILES", "25,75").split(",") if p.strip()
+)
+
 OLLAMA_VISION_MODEL = "qwen2.5vl:7b"
 
 # modelos que el usuario puede escoger en la app, el normal es el de siempre
@@ -220,6 +225,9 @@ OLLAMA_MODELOS: dict[str, str] = {
 
 # caracteres del historial del chat que le mandamos al modelo en cada pregunta
 HISTORIAL_CHARS: int = 4000
+
+# cada cuantas preguntas limpiamos el chat y la politica aprende de las recompensas
+APRENDIZAJE_CADA_PREGUNTAS: int = int(os.getenv("APRENDIZAJE_CADA_PREGUNTAS", "3"))
 
 # Paleta corporativa oficial Banamex (SSOT para UI, gráficas y reportes)
 BANAMEX_PALETTE: dict[str, str | tuple[str, ...]] = {
