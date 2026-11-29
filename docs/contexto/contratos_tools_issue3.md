@@ -99,7 +99,7 @@ Iteraciones del prompt tras el paso 4 (hash `b46ea48`):
 | + reglas 1 y 2 | 9, 9, 9 | 9 (10 con PASS sin comas), 10 | El 27B mejora. El 9B falla GD-06 siempre: consulta 5 de 12 canales con una llamada por canal |
 | + `GROUP BY` en regla 10 | 10, 10 | 10 | GD-06 pasa con una sola consulta SQL |
 
-Resultado final (prompt actual, hash `<COMPLETAR>`):
+Resultado final (prompt actual, hash `<0c8d556>`):
 
 | Modelo | Corridas | Resultado | Estricto | Tool calls | Errores de tool |
 |---|---|---|---|---|---|
