@@ -98,10 +98,10 @@ Este documento concentra las **13 issues oficiales** del equipo (`Jose`, `Fab`, 
 * **Labels:** `refactor`, `contracts`, `agent` · **Prioridad:** `P0`
 * **Contexto:** Los contratos entre el LLM y las herramientas (`Pydantic`, `description`, JSON de salida y errores) son la base para un *tool calling* confiable sin alucinaciones.
 * **Criterios de aceptación:**
-  - [ ] Auditar todas las tools en `src/skills/` para estandarizar su JSON de respuesta (`status`, `data`, `error`, `disponibles`).
-  - [ ] Alinear todas las `description` y `src/agent/prompts.py` en inglés conciso (~1.8x menos tokens) con reglas explícitas de uso, no uso y dominio bancario.
-  - [ ] Asegurar que todo error de entrada regrese como dato estructurado (nunca excepciones no controladas).
-  - [ ] Documentar mejora medible con `uv run python -m tests.smoke_test_agent --benchmark`.
+  - [x] Auditar todas las tools en `src/skills/` para estandarizar su JSON de respuesta (`status`, `data`, `error`, `disponibles`). *(`src/skills/contracts.py`; las 6 tools del agente usan `ok`/`empty`/`fail`)*
+  - [x] Alinear todas las `description` y `src/agent/prompts.py` en inglés conciso (~1.8x menos tokens) con reglas explícitas de uso, no uso y dominio bancario. *(descripciones en inglés; reglas 1, 2, 6 y 10 del prompt)*
+  - [x] Asegurar que todo error de entrada regrese como dato estructurado (nunca excepciones no controladas). *(`@safe_tool` y códigos en `ErrorCode`)*
+  - [x] Documentar mejora medible con `uv run python -m tests.smoke_test_agent --benchmark`. *(`docs/contexto/contratos_tools_issue3.md`)*
 
 ### Issue 8 · `[Docs] Documentación de arquitectura, flujos y guía del equipo`
 * **Labels:** `docs` · **Prioridad:** `P2`
