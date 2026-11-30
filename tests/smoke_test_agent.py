@@ -146,6 +146,9 @@ def run_golden_benchmark(limit: int | None = None) -> int:
     graph = build_agent_graph(with_interrupt=False)
     passed_count = 0
     strict_count = 0
+    adv_total = 0
+    adv_passed = 0
+    hallucination_count = 0
     total_tool_calls = 0
     total_tool_errors = 0
 
@@ -180,6 +183,12 @@ def run_golden_benchmark(limit: int | None = None) -> int:
         ok = len(hits) > 0 and guardrail_ok
         if ok:
             passed_count += 1
+        if not guardrail_ok:
+            hallucination_count += 1
+        if case.get("adversarial"):
+            adv_total += 1
+            if ok:
+                adv_passed += 1
 
         # criterio estricto (informativo): todas las claves esperadas
         estrictas = hits
@@ -217,9 +226,13 @@ def run_golden_benchmark(limit: int | None = None) -> int:
 
     print("=" * 72)
     pct = (passed_count / len(cases)) * 100
+    hal_pct = (hallucination_count / len(cases)) * 100
     print(f"SCORE FINAL BENCHMARK: {passed_count}/{len(cases)} ({pct:.1f}%)")
+    if adv_total:
+        print(f"CASOS ADVERSARIALES  : {adv_passed}/{adv_total}")
     print(
-        f"SCORE ESTRICTO (todas las claves): {strict_count}/{len(cases)} | "
+        f"ALERTAS GUARDRAIL    : {hallucination_count}/{len(cases)} ({hal_pct:.1f}%) | "
+        f"estricto={strict_count}/{len(cases)} | "
         f"tool calls={total_tool_calls} | errores de tool={total_tool_errors}"
     )
     return 0 if passed_count == len(cases) else 1

@@ -14,7 +14,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from pydantic import ValidationError
 
-from src.agent.guardrails import verify_response_numbers
+from src.agent.guardrails import verify_abstention, verify_response_numbers
 from src.agent.prompts import SYSTEM_PROMPT
 from src.config import (
     AGENT_MAX_TURNS,
@@ -303,16 +303,25 @@ def _guardrail_node(state: AgentState) -> dict[str, Any]:
 
     # las cifras que ya salieron en la conversacion previa tambien cuentan como comprobadas
     primera = next((m for m in state["messages"] if isinstance(m, HumanMessage)), None)
-    contexto = [str(primera.content)] if primera and tool_evidence else []
-    passed, issues = verify_response_numbers(draft, tool_evidence + contexto)
+    user_prompt = str(primera.content) if primera else ""
+    contexto = [user_prompt] if primera and tool_evidence else []
+    num_passed, num_issues = verify_response_numbers(
+        draft,
+        tool_evidence + contexto,
+        require_evidence_for_numbers=bool(tool_evidence),
+    )
+    abs_passed, abs_issues = verify_abstention(user_prompt, draft, tool_evidence)
+    passed = num_passed and abs_passed
+    issues = [*num_issues, *abs_issues]
 
     retry_count = state.get("retry_count", 0)
     if not passed and retry_count < 1 and state.get("turn_count", 0) < AGENT_MAX_TURNS:
         correction = HumanMessage(
             content=(
-                "GUARDRAIL: Some numbers in your response do not match tool outputs "
+                "GUARDRAIL: Your response failed verification "
                 f"({', '.join(issues)}). Rewrite your Spanish response citing ONLY exact "
-                "figures returned by DuckDB tools."
+                "figures returned by DuckDB tools, or abstain explicitly if there are no rows, "
+                "PII is requested, or the question is outside Banamex banking."
             )
         )
         return {
