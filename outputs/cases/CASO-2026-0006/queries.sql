@@ -1,0 +1,1 @@
+obtener_resumen_portafolio  WHERE CHANNEL = ? AND AGE_TAG = ? AND SCORE_TAG = ?  parametros ['Internet', '01| Young < 25', '<130']
