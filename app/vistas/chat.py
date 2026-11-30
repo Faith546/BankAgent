@@ -1,0 +1,510 @@
+"""Copiloto Investigador: el chat, su historial, el aprendizaje y lo que manda a Resultados."""
+
+from __future__ import annotations
+
+import re
+import threading
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import plotly.io as pio
+import streamlit as st
+
+from app.constantes import PESTANA_RESULTADOS, PROJECT_ROOT
+from app.estado import resolve_active_contract
+from app.figuras import resumir_figura
+from src.agent.graph import build_agent_graph, make_initial_state
+from src.agent.guardrails import explicar_cifras
+from src.config import APRENDIZAJE_CADA_PREGUNTAS, HISTORIAL_CHARS, OLLAMA_MODEL, OLLAMA_MODELOS
+from src.skills.estadistica_tools import notas_de_madurez
+from src.skills.interpretacion import rag_dinamico
+from src.skills.interpretacion.analisis import (
+    analizar_datos_grafica,
+    leer_documento,
+    leer_intencion,
+    responder_con_documentos,
+    responder_conversacion,
+)
+from src.skills.interpretacion.dominio import aviso_fuera, es_del_dominio
+from src.skills.recuerdame import aprendizaje
+from src.skills.recuerdame import chats as memoria
+from src.skills.report_tools import generar_reporte_chat as generar_reporte
+from src.skills.report_tools import grafica_chat
+from src.skills.viz_tools import graficas_del_agente
+
+QUICK_PROMPTS: list[str] = [
+    "¿Qué canal tiene peor pérdida neta en MOB >= 6?",
+    "Compara Aeropuerto vs Branch en MOB >= 6",
+    "¿Cuál es la política de recuperación de cobranza?",
+]
+
+
+@st.cache_resource
+def _candado_limpieza() -> threading.Lock:
+    # un solo candado para toda la app, asi nunca corren dos limpiezas al mismo tiempo
+    return threading.Lock()
+
+
+def _limpiar_en_fondo(candado: threading.Lock) -> None:
+    # corre en otro hilo para que el usuario no espere, si falla no afecta al chat
+    if not candado.acquire(blocking=False):
+        return
+    try:
+        aprendizaje.limpieza()
+    except Exception as exc:  # noqa: BLE001
+        print("no se pudo hacer la limpieza en segundo plano", exc)
+    finally:
+        candado.release()
+
+
+def _separar_tablas(texto: str) -> tuple[str, list[str]]:
+    # Extraemos tablas en markdown de la respuesta para la pestaña de resultados
+    resto: list[str] = []
+    tablas: list[str] = []
+    actual: list[str] = []
+    for linea in texto.split("\n") + [""]:
+        if linea.strip().startswith("|"):
+            actual.append(linea)
+            continue
+        es_tabla = len(actual) >= 2 and any(re.match(r"^\s*\|?\s*:?-{3,}", x) for x in actual)
+        if es_tabla:
+            tablas.append("\n".join(actual))
+        else:
+            resto.extend(actual)
+        actual = []
+        resto.append(linea)
+    return "\n".join(resto[:-1]).strip(), tablas
+
+
+def _agregar_resultado(chat: dict[str, Any], resultado: dict[str, Any], aviso: str) -> None:
+    # lo que genera el agente se guarda en el chat y se muestra en la pestaña de resultados
+    resultado["fecha"] = datetime.now().strftime("%d/%m/%Y %H:%M")
+    chat.setdefault("resultados", []).append(resultado)
+    st.session_state["aviso_resultados"] = aviso
+
+
+def _comprimir_en_fondo(chat_id: str) -> None:
+    # resume lo viejo del chat en otro hilo para que el usuario no espere
+    try:
+        memoria.comprimir_chat(chat_id)
+    except Exception as exc:  # noqa: BLE001
+        print("no se pudo comprimir el chat", exc)
+
+
+def _grafica_en_pantalla(chat) -> dict[str, Any] | None:
+    # En Resultados es la ultima grafica pedida; en las demas pestañas la de graficas financieras
+    if st.session_state.get("pestana_activa") != PESTANA_RESULTADOS:
+        return st.session_state.get("grafica_actual")
+    graficas = [r for r in chat.get("resultados", []) if r["tipo"] == "grafica"]
+    if not graficas:
+        return None
+    ultima = graficas[-1]
+    figuras = [pio.from_json(f) for f in ultima["figuras"]]
+    return {
+        "titulo": " y ".join(f.layout.title.text or "sin título" for f in figuras),
+        "datos": "\n".join(resumir_figura(f) for f in figuras),
+        "segmento": f"lo que pidió el usuario, {ultima['titulo']}",
+    }
+
+
+def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=None) -> None:
+    # limpiamos y aprendemos en segundo plano con la primera pregunta y luego cada
+    # APRENDIZAJE_CADA_PREGUNTAS preguntas
+    st.session_state["preguntas_sesion"] = st.session_state.get("preguntas_sesion", 0) + 1
+    if (st.session_state["preguntas_sesion"] - 1) % APRENDIZAJE_CADA_PREGUNTAS == 0:
+        threading.Thread(
+            target=_limpiar_en_fondo, args=(_candado_limpieza(),), daemon=True
+        ).start()
+
+    chat = st.session_state["chat_activo"]
+    anteriores = [m[1] for m in chat["mensajes"] if m[0] == "user"]
+
+    # El modelo seleccionado clasifica el destino y la opinion sobre la respuesta anterior
+    modelo = OLLAMA_MODELOS[st.session_state.get("modelo_elegido") or "Normal"]
+    respuestas = [m[1] for m in chat["mensajes"] if m[0] == "assistant"]
+    intencion = leer_intencion(user_q, respuestas[-1] if respuestas else "", modelo)
+
+    # si pregunta por la grafica que tiene en pantalla usamos la de la pestaña que esta viendo
+    if archivo is None and datos_grafica is None and intencion.destino == "grafica_en_pantalla":
+        datos_grafica = _grafica_en_pantalla(chat)
+
+    # vemos que tipo de pregunta es para saber a donde mandarla
+    if archivo is not None:
+        tipo = "documento"
+    elif datos_grafica is not None:
+        tipo = "grafica_panel"
+    elif intencion.destino in ("reporte", "grafica", "conversacion"):
+        tipo = intencion.destino
+    else:
+        tipo = "agente"
+    # la politica escoge el estilo de respuesta en las preguntas al agente, el historial va fijo
+    accion = aprendizaje.elegir_accion(tipo) if tipo == "agente" else None
+    # Si el usuario pidio un estilo explicito lo aplicamos tambien en documentos y graficas
+    # y esa respuesta no cuenta para aprender porque no la escogio la politica
+    forzado = (
+        tipo in ("agente", "documento", "grafica_panel")
+        and intencion.opinion in aprendizaje.pedido_a_estilo
+    )
+    if forzado:
+        accion = aprendizaje.pedido_a_estilo[intencion.opinion]
+    # si no hay estilo, documentos y graficas usan su formato de siempre
+    estilo = aprendizaje.acciones.get(accion, "")
+    historial = memoria.ultimos_mensajes(chat, limite=HISTORIAL_CHARS)
+
+    chat["mensajes"].append(["user", user_q])
+    # con la primera pregunta el agente le pone nombre clave al chat
+    if len(chat["mensajes"]) == 1:
+        chat = memoria.nombrar_chat(chat)
+        st.session_state["chat_activo"] = chat
+
+    ruta = ""
+    figuras = []
+    # si el usuario mando un archivo lo guardamos en el rag del chat y respondemos con sus pedazos
+    if tipo == "documento":
+        try:
+            texto = leer_documento(archivo.getvalue(), archivo.name)
+            # filtro de dominio, si el archivo no es de banca no se analiza ni se guarda en el rag
+            if not es_del_dominio(texto):
+                answer = aviso_fuera
+            else:
+                rag_dinamico.guardar_documento(chat["id"], archivo.name, texto)
+                chat["documento"] = {"nombre": archivo.name}
+                fragmentos = rag_dinamico.buscar(user_q)
+                answer = responder_con_documentos(user_q, fragmentos, historial, modelo, estilo)
+        except Exception as exc:  # noqa: BLE001
+            answer = f"No se pudo leer el documento. {exc}"
+
+    elif tipo == "grafica_panel":
+        # la grafica de graficas financieras se analiza con sus datos, sin vision
+        try:
+            answer = analizar_datos_grafica(
+                datos_grafica["titulo"],
+                datos_grafica["datos"],
+                datos_grafica["segmento"],
+                historial,
+                modelo,
+                estilo,
+            )
+        except Exception as exc:  # noqa: BLE001
+            answer = f"No se pudo analizar la gráfica. {exc}"
+
+    elif tipo == "conversacion":
+        # si solo comenta o agradece no consultamos el cubo, contestamos breve
+        try:
+            answer = responder_conversacion(user_q, historial, modelo)
+        except Exception as exc:  # noqa: BLE001
+            answer = f"No se pudo contestar. {exc}"
+
+    elif tipo == "reporte":
+        pregunta = user_q
+        if len(user_q.split()) <= 6 and anteriores:
+            pregunta = anteriores[-1]
+        try:
+            ruta = generar_reporte(pregunta)
+            if not ruta or not Path(str(ruta)).exists():
+                hechos = sorted(
+                    (PROJECT_ROOT / "outputs" / "reportes").glob("*.docx"),
+                    key=lambda x: x.stat().st_mtime,
+                )
+                ruta = hechos[-1] if hechos else ""
+            ruta_html = Path(str(ruta)).with_suffix(".html") if ruta else None
+            _agregar_resultado(
+                chat,
+                {
+                    "tipo": "reporte",
+                    "titulo": pregunta,
+                    "docx": str(ruta),
+                    "html": str(ruta_html or ""),
+                },
+                "Tu reporte está listo en la pestaña Resultados",
+            )
+            answer = (
+                f"Listo, el reporte de {pregunta} está en la pestaña Resultados "
+                "para revisarlo y descargarlo."
+            )
+            # el boton de descarga ya no va en el chat sino en resultados
+            ruta = ""
+        except Exception as exc:  # noqa: BLE001
+            answer = f"No se pudo generar el reporte. {exc}"
+
+    elif tipo == "grafica":
+        # Armamos la grafica con la misma logica del reporte y la enviamos a Resultados
+        try:
+            res_grafica = grafica_chat(user_q)
+            _agregar_resultado(
+                chat,
+                {
+                    "tipo": "grafica",
+                    "titulo": user_q,
+                    "texto": res_grafica["texto"],
+                    "figuras": res_grafica["figuras"],
+                    "tabla": res_grafica["tabla"],
+                },
+                "Tu gráfica está lista en la pestaña Resultados",
+            )
+            answer = (
+                res_grafica["texto"] or "Listo."
+            ) + "\n\nLa gráfica y la tabla están en la pestaña Resultados."
+        except Exception as exc:  # noqa: BLE001
+            answer = f"No se pudo generar la gráfica. {exc}"
+
+    else:
+        # Pasamos la conversacion y fragmentos de los documentos de todos los chats
+        fragmentos = ""
+        try:
+            if rag_dinamico.tiene_documentos():
+                fragmentos = rag_dinamico.buscar(user_q)
+        except Exception as exc:  # noqa: BLE001
+            print("no se pudo buscar en el rag", exc)
+        # le pegamos a la pregunta el estilo que escogio la politica
+        prompt_agente = f"{user_q}\n\n{aprendizaje.acciones[accion]}"
+        if historial or fragmentos:
+            # el historial solo sirve para entender referencias, no para limitar la pregunta nueva
+            prompt_agente = (
+                "Conversación previa, úsala solo para referencias como esas cifras o y Branch. "
+                "Si la pregunta actual se entiende sola, respóndela completa "
+                "sin limitarte a lo anterior y no le agregues canal, edad, score ni producto "
+                "que no mencione. No copies cifras ni notas de madurez de respuestas "
+                "anteriores.\n"
+                f"{historial}\n\n"
+            )
+            if fragmentos:
+                prompt_agente += f"Fragmentos de documentos del chat\n{fragmentos}\n\n"
+            prompt_agente += f"Pregunta actual  {user_q}\n\n{aprendizaje.acciones[accion]}"
+        try:
+            active_prompt, active_tools, _ = resolve_active_contract()
+            chat_graph = build_agent_graph(with_interrupt=False)
+            # cada pregunta va en su propio hilo porque el historial ya se lo pasamos nosotros,
+            # si se usa el mismo hilo langgraph acumula todos los mensajes y se llena el contexto
+            res = chat_graph.invoke(
+                make_initial_state(
+                    prompt=prompt_agente,
+                    case_id=case_id,
+                    modelo=modelo,
+                    system_prompt=active_prompt,
+                    allowed_tools=active_tools,
+                ),
+                config={
+                    "configurable": {"thread_id": f"copilot-{chat['id']}-{len(chat['mensajes'])}"}
+                },
+            )
+            st.session_state["token_usage"] = res.get("token_usage", {})
+            # guardamos las consultas del chat para verlas en la pestaña de auditoria
+            st.session_state["sql_queries"] = res.get("sql_queries", [])
+            answer = res.get("draft_dictamen", "")
+            # si el agente termino sin escribir nada lo decimos en lugar de dejar el mensaje vacio
+            if not answer.strip():
+                answer = (
+                    "El agente no alcanzó a escribir la respuesta, "
+                    "intenta preguntarlo de otra forma."
+                )
+            # si el agente hizo graficas tambien las mandamos a Resultados para que se vean
+            # si una skill comparo cosechas y el modelo no escribio su nota de madurez la pegamos
+            for nota in notas_de_madurez(res.get("messages", [])):
+                if nota not in answer:
+                    answer += f"\n\n{nota}"
+            figuras_agente = graficas_del_agente(res.get("messages", []))
+            if figuras_agente:
+                _agregar_resultado(
+                    chat,
+                    {"tipo": "grafica", "titulo": user_q, "figuras": figuras_agente},
+                    "Tu gráfica está lista en la pestaña Resultados",
+                )
+                answer += "\n\nLa gráfica está en la pestaña Resultados."
+            # Si respondio con tablas las pasamos a Resultados y en chat queda la explicacion
+            answer, tablas = _separar_tablas(answer)
+            if tablas:
+                _agregar_resultado(
+                    chat,
+                    {"tipo": "tabla", "titulo": user_q, "tablas": tablas},
+                    "La tabla está en la pestaña Resultados",
+                )
+                answer += "\n\nLa tabla está en la pestaña Resultados."
+            if not res.get("guardrail_passed", True):
+                # avisamos sin asustar y decimos que cuenta hizo el modelo para sacar cada cifra
+                cifras = res.get("guardrail_issues", [])
+                cuentas = explicar_cifras(
+                    res.get("draft_dictamen", ""), res.get("evidence", []), cifras
+                )
+                detalle = ", ".join(
+                    f"{c} (sale de {cuentas[c]})"
+                    if cuentas.get(c)
+                    else f"{c} (no encontramos de dónde salió)"
+                    for c in cifras
+                )
+                answer += (
+                    "\n\n> :material/fact_check: *Para revisar:* estas cifras las calculó el "
+                    f"modelo y no vienen directo de la base de datos, {detalle}"
+                )
+        except Exception as exc:  # noqa: BLE001
+            answer = (
+                f"Error al conectar con Ollama (`{OLLAMA_MODEL}`): `{exc}`. "
+                "Verifica que Ollama esté corriendo en `http://localhost:11434`."
+            )
+
+    # guardamos la respuesta en el json del chat y el evento para que el agente aprenda
+    # el tercer lugar es la ruta del word y el cuarto las graficas en json para volver a dibujarlas
+    mensaje = ["assistant", answer]
+    if ruta or figuras:
+        mensaje += [str(ruta), figuras]
+    chat["mensajes"].append(mensaje)
+    memoria.guardar_chat(chat)
+    aprendizaje.registrar_evento(
+        chat["id"], user_q, tipo, answer, None if forzado else accion, intencion.opinion
+    )
+    # si la conversacion ya crecio se comprime en segundo plano
+    threading.Thread(target=_comprimir_en_fondo, args=(chat["id"],), daemon=True).start()
+
+
+def _guardar_pulgar(chat_id: str, key: str) -> None:
+    # el pulgar arriba suma y el pulgar abajo resta en el ultimo evento del chat
+    valor = st.session_state.get(key)
+    if valor is not None:
+        aprendizaje.dar_recompensa(chat_id, 1 if valor == 1 else -1)
+
+
+def _render_chats() -> None:
+    st.markdown("#### :material/chat: Conversaciones")
+    chat = st.session_state["chat_activo"]
+    # los chats que se quedaron vacios no se muestran, salvo el que esta abierto
+    guardados = [c for c in memoria.listar_chats() if c["mensajes"]]
+    titulos = {c["id"]: c["titulo"] for c in guardados}
+    titulos[chat["id"]] = chat["titulo"]
+    ids = list(titulos)
+    elegido = st.selectbox(
+        "Conversaciones",
+        options=ids,
+        index=ids.index(chat["id"]),
+        format_func=lambda i: titulos[i],
+        label_visibility="collapsed",
+    )
+    if elegido != chat["id"]:
+        st.session_state["chat_activo"] = memoria.cargar_chat(elegido)
+        st.rerun()
+
+    c1, c2 = st.columns(2)
+    with c1:
+        if st.button("Nuevo", icon=":material/add_comment:", use_container_width=True):
+            # si el chat actual sigue vacio no creamos otro
+            if chat["mensajes"]:
+                st.session_state["chat_activo"] = memoria.crear_chat()
+            st.rerun()
+    with c2:
+        if st.button("Borrar", icon=":material/delete:", use_container_width=True):
+            # borramos el json, los eventos y los pedazos del rag de este chat
+            memoria.borrar_chat(chat["id"])
+            aprendizaje.borrar_eventos_chat(chat["id"])
+            try:
+                rag_dinamico.borrar_documentos_chat(chat["id"])
+            except Exception as exc:  # noqa: BLE001
+                print("no se pudo borrar del rag", exc)
+            restantes = memoria.listar_chats()
+            st.session_state["chat_activo"] = restantes[0] if restantes else memoria.crear_chat()
+            st.rerun()
+
+
+def render_chat(case: dict[str, Any]) -> None:
+    """Columna del Copiloto Investigador: historial, modelo, preguntas sugeridas y chat."""
+    with st.container(border=True):
+        ch_l, ch_h, ch_r = st.columns([2, 1, 1], vertical_alignment="center")
+        with ch_l:
+            st.markdown("#### :material/forum: Copiloto Investigador")
+        with ch_h:
+            # el historial de conversaciones vive aqui junto al chat
+            with st.popover("Historial", icon=":material/history:", use_container_width=True):
+                _render_chats()
+        with ch_r:
+            if st.button(
+                "Nuevo",
+                icon=":material/add_comment:",
+                use_container_width=True,
+                key="nuevo_chat_panel",
+            ):
+                # si el chat actual sigue vacio no creamos otro
+                if st.session_state["chat_activo"]["mensajes"]:
+                    st.session_state["chat_activo"] = memoria.crear_chat()
+                st.rerun()
+
+        st.caption("Consulta ad-hoc el cubo DuckDB y las políticas internas.")
+
+        # el usuario escoge con que modelo habla el agente del chat
+        st.segmented_control(
+            "Modelo",
+            options=list(OLLAMA_MODELOS),
+            default="Normal",
+            key="modelo_elegido",
+            format_func=lambda m: f"{m} · {OLLAMA_MODELOS[m]}",
+            label_visibility="collapsed",
+        )
+
+        quick_choice = st.pills(
+            "Preguntas sugeridas",
+            options=QUICK_PROMPTS,
+            selection_mode="single",
+            label_visibility="collapsed",
+            key="quick_prompt_pills",
+        )
+
+        chat_box = st.container(height=420, border=False)
+        with chat_box:
+            if not st.session_state["chat_history"]:
+                st.info(
+                    "Haz una pregunta sobre cohortes, canales, scores o políticas de riesgo. "
+                    "El agente verificará todas las cifras en DuckDB.",
+                    icon=":material/lightbulb:",
+                )
+            chat_id = st.session_state["chat_activo"]["id"]
+            historial_chat = st.session_state["chat_history"]
+            for i, item in enumerate(historial_chat):
+                with st.chat_message(item[0]):
+                    st.markdown(item[1])
+                    if len(item) > 2 and item[2] and Path(item[2]).exists():
+                        # si descarga el reporte es recompensa para el agente
+                        st.download_button(
+                            "Descargar reporte (.docx)",
+                            data=Path(item[2]).read_bytes(),
+                            file_name=Path(item[2]).name,
+                            icon=":material/download:",
+                            key=f"descarga_{chat_id}_{i}",
+                            on_click=aprendizaje.dar_recompensa,
+                            args=(chat_id, 1),
+                        )
+                    # Las graficas guardadas en JSON se reconstruyen interactivas
+                    if len(item) > 3 and item[3]:
+                        for k, figura_json in enumerate(item[3]):
+                            fig_chat = pio.from_json(figura_json)
+                            fig_chat.update_layout(width=None, height=360)
+                            st.plotly_chart(
+                                fig_chat,
+                                use_container_width=True,
+                                key=f"grafica_{chat_id}_{i}_{k}",
+                            )
+                    # Los pulgares solo van en la ultima respuesta (recompensa al evento)
+                    if item[0] == "assistant" and i == len(historial_chat) - 1:
+                        st.feedback(
+                            "thumbs",
+                            key=f"pulgar_{chat_id}_{i}",
+                            on_change=_guardar_pulgar,
+                            args=(chat_id, f"pulgar_{chat_id}_{i}"),
+                        )
+
+        entrada = st.chat_input(
+            "Pregunta sobre el portafolio...",
+            accept_file=True,
+            file_type=["pdf", "docx", "png", "jpg", "jpeg"],
+        )
+        active_q = None
+        archivo = None
+        if entrada:
+            # si solo mandan el archivo sin texto pedimos un resumen
+            active_q = entrada.text or "Resume este documento"
+            archivo = entrada.files[0] if entrada.files else None
+        elif quick_choice and quick_choice != st.session_state.get("last_quick_prompt"):
+            st.session_state["last_quick_prompt"] = quick_choice
+            active_q = quick_choice
+
+        if active_q:
+            with st.spinner("Consultando agente..."):
+                send_copilot_message(active_q, case["case_id"], archivo)
+            st.rerun()

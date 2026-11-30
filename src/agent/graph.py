@@ -34,6 +34,7 @@ from src.skills.cubo_sql_tools import (
     obtener_curva_maduracion,
     obtener_resumen_portafolio,
 )
+from src.skills.estadistica_tools import TOOLS_ESTADISTICA
 from src.skills.rag_tools import consultar_politica_riesgo
 from src.skills.report_tools import compilar_entregables_ejecutivos
 from src.skills.viz_tools import generar_grafica_portafolio
@@ -45,6 +46,7 @@ TOOLS = [
     consultar_politica_riesgo,
     generar_grafica_portafolio,
     compilar_entregables_ejecutivos,
+    *TOOLS_ESTADISTICA,
 ]
 
 # Guardrail 1: Lista blanca explícita de herramientas (nunca eval ni getattr)

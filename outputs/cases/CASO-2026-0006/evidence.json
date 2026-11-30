@@ -1,0 +1,371 @@
+[
+  {
+    "status": "ok",
+    "data": {
+      "sql_ejecutado": "obtener_resumen_portafolio  WHERE CHANNEL = ? AND AGE_TAG = ? AND SCORE_TAG = ?  parametros ['Internet', '01| Young < 25', '<130']",
+      "filtros": {
+        "channel": "Internet",
+        "age_tag": "01| Young < 25",
+        "score_tag": "<130",
+        "product": null,
+        "vintage": null,
+        "mob_min": null
+      },
+      "cohortes_unicas": 58,
+      "cuentas_iniciales_mob0": 1314,
+      "lineas_credito_iniciales_mob0": 60462745,
+      "filas_cubo": 1065,
+      "min_mob": 0,
+      "max_mob": 32,
+      "saldo_promedio_enr": 207700.63,
+      "saldo_acumulado_enr": 221201167.57,
+      "ingresos_acumulados": 15473579.54,
+      "perdida_bruta_gcl": 121282924.25,
+      "recuperacion_cobranza": 42444708.33,
+      "perdida_neta_ncl": 78838215.92,
+      "gastos_totales": 1102121.09,
+      "utilidad_neta": -64466757.47,
+      "over30_rate_pct": 43.21,
+      "ncl_rate_pct": 35.64,
+      "recovery_rate_pct": 35.0,
+      "yield_rate_pct": 7.0,
+      "net_roa_pct": -29.14
+    },
+    "error": null
+  },
+  {
+    "status": "ok",
+    "data": {
+      "filtros": {
+        "channel": "Internet",
+        "age_tag": "01| Young < 25",
+        "score_tag": "<130",
+        "product": null,
+        "vintage": null,
+        "mob_min": null
+      },
+      "puntos_mob": 33,
+      "curva": [
+        {
+          "mob": 0,
+          "accounts": 1314,
+          "enramts": 1672953.2,
+          "over30_rate_pct": 0.0,
+          "ncl_rate_pct": 0.0,
+          "yield_rate_pct": 0.0,
+          "net_roa_pct": -18.65
+        },
+        {
+          "mob": 1,
+          "accounts": 1303,
+          "enramts": 4599398.49,
+          "over30_rate_pct": 2.42,
+          "ncl_rate_pct": 3.32,
+          "yield_rate_pct": 0.0,
+          "net_roa_pct": -4.23
+        },
+        {
+          "mob": 2,
+          "accounts": 1303,
+          "enramts": 7419138.56,
+          "over30_rate_pct": 7.42,
+          "ncl_rate_pct": 4.81,
+          "yield_rate_pct": 0.0,
+          "net_roa_pct": -5.41
+        },
+        {
+          "mob": 3,
+          "accounts": 1303,
+          "enramts": 9754837.43,
+          "over30_rate_pct": 11.07,
+          "ncl_rate_pct": 6.41,
+          "yield_rate_pct": 0.51,
+          "net_roa_pct": -6.37
+        },
+        {
+          "mob": 4,
+          "accounts": 1303,
+          "enramts": 11594883.26,
+          "over30_rate_pct": 13.66,
+          "ncl_rate_pct": 8.37,
+          "yield_rate_pct": 1.02,
+          "net_roa_pct": -7.76
+        },
+        {
+          "mob": 5,
+          "accounts": 1287,
+          "enramts": 12799063.54,
+          "over30_rate_pct": 18.98,
+          "ncl_rate_pct": 10.87,
+          "yield_rate_pct": 1.62,
+          "net_roa_pct": -9.62
+        },
+        {
+          "mob": 6,
+          "accounts": 1175,
+          "enramts": 12518697.29,
+          "over30_rate_pct": 25.4,
+          "ncl_rate_pct": 14.4,
+          "yield_rate_pct": 2.45,
+          "net_roa_pct": -12.29
+        },
+        {
+          "mob": 7,
+          "accounts": 1139,
+          "enramts": 12709843.4,
+          "over30_rate_pct": 30.54,
+          "ncl_rate_pct": 18.33,
+          "yield_rate_pct": 3.39,
+          "net_roa_pct": -15.27
+        },
+        {
+          "mob": 8,
+          "accounts": 1094,
+          "enramts": 11751964.04,
+          "over30_rate_pct": 36.4,
+          "ncl_rate_pct": 22.77,
+          "yield_rate_pct": 4.25,
+          "net_roa_pct": -18.87
+        },
+        {
+          "mob": 9,
+          "accounts": 999,
+          "enramts": 10996178.1,
+          "over30_rate_pct": 40.31,
+          "ncl_rate_pct": 27.87,
+          "yield_rate_pct": 5.22,
+          "net_roa_pct": -22.99
+        },
+        {
+          "mob": 10,
+          "accounts": 969,
+          "enramts": 10898657.18,
+          "over30_rate_pct": 45.38,
+          "ncl_rate_pct": 32.32,
+          "yield_rate_pct": 6.3,
+          "net_roa_pct": -26.34
+        },
+        {
+          "mob": 11,
+          "accounts": 898,
+          "enramts": 10139323.65,
+          "over30_rate_pct": 49.29,
+          "ncl_rate_pct": 38.12,
+          "yield_rate_pct": 7.6,
+          "net_roa_pct": -30.84
+        },
+        {
+          "mob": 12,
+          "accounts": 889,
+          "enramts": 9877721.53,
+          "over30_rate_pct": 53.82,
+          "ncl_rate_pct": 43.15,
+          "yield_rate_pct": 8.65,
+          "net_roa_pct": -34.83
+        },
+        {
+          "mob": 13,
+          "accounts": 889,
+          "enramts": 9778959.68,
+          "over30_rate_pct": 56.16,
+          "ncl_rate_pct": 47.43,
+          "yield_rate_pct": 9.52,
+          "net_roa_pct": -38.24
+        },
+        {
+          "mob": 14,
+          "accounts": 889,
+          "enramts": 9692124.84,
+          "over30_rate_pct": 58.71,
+          "ncl_rate_pct": 51.05,
+          "yield_rate_pct": 10.23,
+          "net_roa_pct": -41.15
+        },
+        {
+          "mob": 15,
+          "accounts": 796,
+          "enramts": 8832218.07,
+          "over30_rate_pct": 59.64,
+          "ncl_rate_pct": 52.9,
+          "yield_rate_pct": 10.77,
+          "net_roa_pct": -42.46
+        },
+        {
+          "mob": 16,
+          "accounts": 780,
+          "enramts": 8739408.48,
+          "over30_rate_pct": 61.32,
+          "ncl_rate_pct": 54.92,
+          "yield_rate_pct": 11.13,
+          "net_roa_pct": -44.12
+        },
+        {
+          "mob": 17,
+          "accounts": 751,
+          "enramts": 8428798.31,
+          "over30_rate_pct": 61.4,
+          "ncl_rate_pct": 55.76,
+          "yield_rate_pct": 11.39,
+          "net_roa_pct": -44.69
+        },
+        {
+          "mob": 18,
+          "accounts": 682,
+          "enramts": 7841152.55,
+          "over30_rate_pct": 62.29,
+          "ncl_rate_pct": 57.2,
+          "yield_rate_pct": 11.59,
+          "net_roa_pct": -45.92
+        },
+        {
+          "mob": 19,
+          "accounts": 606,
+          "enramts": 7002917.55,
+          "over30_rate_pct": 61.66,
+          "ncl_rate_pct": 57.8,
+          "yield_rate_pct": 11.84,
+          "net_roa_pct": -46.26
+        },
+        {
+          "mob": 20,
+          "accounts": 550,
+          "enramts": 5164454.87,
+          "over30_rate_pct": 67.28,
+          "ncl_rate_pct": 63.6,
+          "yield_rate_pct": 13.26,
+          "net_roa_pct": -50.72
+        },
+        {
+          "mob": 21,
+          "accounts": 497,
+          "enramts": 4666784.43,
+          "over30_rate_pct": 66.81,
+          "ncl_rate_pct": 62.96,
+          "yield_rate_pct": 13.2,
+          "net_roa_pct": -50.14
+        },
+        {
+          "mob": 22,
+          "accounts": 477,
+          "enramts": 4551573.24,
+          "over30_rate_pct": 67.02,
+          "ncl_rate_pct": 63.21,
+          "yield_rate_pct": 13.22,
+          "net_roa_pct": -50.37
+        },
+        {
+          "mob": 23,
+          "accounts": 261,
+          "enramts": 3278426.82,
+          "over30_rate_pct": 65.34,
+          "ncl_rate_pct": 63.14,
+          "yield_rate_pct": 12.88,
+          "net_roa_pct": -50.54
+        },
+        {
+          "mob": 24,
+          "accounts": 261,
+          "enramts": 3203975.16,
+          "over30_rate_pct": 66.86,
+          "ncl_rate_pct": 64.78,
+          "yield_rate_pct": 13.2,
+          "net_roa_pct": -51.87
+        },
+        {
+          "mob": 25,
+          "accounts": 191,
+          "enramts": 2345243.02,
+          "over30_rate_pct": 68.39,
+          "ncl_rate_pct": 63.24,
+          "yield_rate_pct": 13.0,
+          "net_roa_pct": -50.52
+        },
+        {
+          "mob": 26,
+          "accounts": 171,
+          "enramts": 2258427.6,
+          "over30_rate_pct": 68.01,
+          "ncl_rate_pct": 62.94,
+          "yield_rate_pct": 12.91,
+          "net_roa_pct": -50.3
+        },
+        {
+          "mob": 27,
+          "accounts": 146,
+          "enramts": 2039933.49,
+          "over30_rate_pct": 67.54,
+          "ncl_rate_pct": 63.29,
+          "yield_rate_pct": 13.01,
+          "net_roa_pct": -50.54
+        },
+        {
+          "mob": 28,
+          "accounts": 130,
+          "enramts": 1870245.22,
+          "over30_rate_pct": 66.28,
+          "ncl_rate_pct": 62.94,
+          "yield_rate_pct": 13.0,
+          "net_roa_pct": -50.18
+        },
+        {
+          "mob": 29,
+          "accounts": 104,
+          "enramts": 1667899.83,
+          "over30_rate_pct": 62.96,
+          "ncl_rate_pct": 61.92,
+          "yield_rate_pct": 12.61,
+          "net_roa_pct": -49.53
+        },
+        {
+          "mob": 30,
+          "accounts": 104,
+          "enramts": 1661611.27,
+          "over30_rate_pct": 63.2,
+          "ncl_rate_pct": 62.18,
+          "yield_rate_pct": 12.66,
+          "net_roa_pct": -49.74
+        },
+        {
+          "mob": 31,
+          "accounts": 62,
+          "enramts": 1309123.96,
+          "over30_rate_pct": 56.93,
+          "ncl_rate_pct": 58.02,
+          "yield_rate_pct": 11.19,
+          "net_roa_pct": -47.0
+        },
+        {
+          "mob": 32,
+          "accounts": 15,
+          "enramts": 135229.51,
+          "over30_rate_pct": 52.62,
+          "ncl_rate_pct": 61.87,
+          "yield_rate_pct": 7.37,
+          "net_roa_pct": -54.9
+        }
+      ]
+    },
+    "error": null
+  },
+  {
+    "status": "ok",
+    "data": {
+      "consulta": "apetito de riesgo para pérdida neta NCL, morosidad Over30 y ROA en segmentos jóvenes con score bajo",
+      "politicas": [
+        {
+          "fuente": "manual_apetito_riesgo.md",
+          "contenido": "## 1. Umbrales Máximos de Deterioro y Severidad\n* **Límite de Pérdida Neta sobre Saldo (`NCL_RATE_PCT = NCLAMTS / ENRAMTS`):** Ningún segmento o cohorte madura (`MOB >= 6`) debe superar el **15.0%** de pérdida neta sobre saldo promedio. Cualquier segmento entre **12.0% y 15.0%** entra en estado de **Vigilancia Preventiva**; por encima de **15.0%** se clasifica como **Fuera de Apetito de Riesgo** y requiere dictamen de restricción o suspensión.\n* **Límite de Morosidad Temprana (`OVER30_RATE_PCT = OVER30AMTS / ENRAMTS`):** Ningún segmento a partir de `MOB 6` debe superar el **25.0%** de saldo vencido a más de 30 días."
+        },
+        {
+          "fuente": "manual_apetito_riesgo.md",
+          "contenido": "## 2. Reglas de Rentabilidad y Crecimiento (`NET_ROA_PCT` y `YIELD_RATE_PCT`)\n* **Cuadrante Expandir:** Segmentos con `MOB >= 12`, `NCL_RATE_PCT <= 10.0%` y `NET_ROA_PCT > 0.0%` positivo sostenido. Elegibles para incremento de líneas de crédito y campañas de originación.\n* **Cuadrante Restringir Línea:** Segmentos con `NCL_RATE_PCT` entre `10.0%` y `15.0%`, o `NET_ROA_PCT` cercano a cero (`-2.0%` a `0.0%`). Se recomienda reducir línea promedio en nuevas originaciones y endurecer corte de score.\n* **Cuadrante Suspender Originación:** Segmentos con `NCL_RATE_PCT > 15.0%` o `OVER30_RATE_PCT > 25.0%` en `MOB >= 6`, especialmente si presentan utilidad neta negativa (`NET_PROFIT < 0`)."
+        },
+        {
+          "fuente": "manual_apetito_riesgo.md",
+          "contenido": "## 3. Gobernanza por Canal, Edad y Score\n* **Segmentos Jóvenes (`01| Young < 25` y `02| Young 25-30`):** Requieren monitoreo estricto de `EXPENSES_ACQ` en `MOB = 0` frente a la recuperación de margen acumulado en `MOB 6` a `MOB 12`. Si el punto de equilibrio (*payback*) no se alcanza antes de `MOB 18`, debe revisarse el canal de colocación.\n* **Canales de Alto Volumen (`Aeropuerto`, `Branch`, `F2F`):** Deben compararse en igualdad de madurez (`MOB >= 6`) y nunca mezclando escalas de score distintas (`Recalibration / r.Reca champ` vs. `DARIA 1.6 / 2.0`).\n* **Eficiencia de Cobranza (`RECOVERY_RATE_PCT = RECOVERYAMTS / GCLAMTS`):** Una tasa de recuperación inferior al **40.0%** en segmentos con alta pérdida bruta (`GCLAMTS`) indica debilidad en estrategia de cobranza temprana y debe escalarse al Comité de Riesgo."
+        }
+      ]
+    },
+    "error": null
+  }
+]

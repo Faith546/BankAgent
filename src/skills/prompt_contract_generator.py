@@ -45,6 +45,10 @@ REGISTERED_TOOL_NAMES: tuple[str, ...] = (
     "consultar_politica_riesgo",
     "generar_grafica_portafolio",
     "compilar_entregables_ejecutivos",
+    "perfil_estadistico_segmento",
+    "comparar_periodos_tendencia",
+    "descomponer_variacion",
+    "calcular_payback_adquisicion",
 )
 
 # Respaldo determinista de las 22 variables base (si el .xlsx no estuviera presente en un entorno)
@@ -328,7 +332,7 @@ class PromptContractSpec(BaseModel):
             "consultar_politica_riesgo",
         ],
         min_length=1,
-        max_length=6,
+        max_length=10,
     )
     focus_variables: list[str] = Field(
         default_factory=lambda: ["CHANNEL", "MOB", "NCL_RATE_PCT", "OVER30_RATE_PCT"],

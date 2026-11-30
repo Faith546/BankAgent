@@ -14,13 +14,40 @@ alpha = 0.1
 
 # cada accion es un estilo de respuesta y el texto es la instruccion que le pegamos a la pregunta
 acciones = {
-    "corta": "Responde en máximo 3 oraciones con la cifra principal.",
+    "corta": (
+        "Responde en máximo 3 oraciones con la cifra principal. Si una herramienta regresó "
+        "nota_madurez cópiala tal cual, si no, no escribas ninguna nota de madurez."
+    ),
     "detallada": (
         "Responde explicando qué significa cada cifra y por qué importa para el riesgo del "
         "portafolio. No hagas cuentas ni comparaciones que no vengan en los datos y no uses "
-        "rangos o promedios que no salgan de las herramientas."
+        "rangos o promedios que no salgan de las herramientas. No digas a qué se puede deber "
+        "un cambio ni recomiendes acciones si las herramientas no lo dicen."
     ),
-    "con_tabla": "Responde corto y pon las cifras en una tabla.",
+    "con_tabla": (
+        "Responde corto y pon las cifras en una tabla. Si una herramienta regresó "
+        "nota_madurez cópiala tal cual debajo de la tabla, si no, no escribas ninguna nota "
+        "de madurez."
+    ),
+    "con_grafica": (
+        "Responde corto y llama a generar_grafica_portafolio para mostrar las cifras en una "
+        "gráfica. Si una herramienta regresó nota_madurez cópiala tal cual, si no, no "
+        "escribas ninguna nota de madurez."
+    ),
+    "ejecutivo": (
+        "Responde como resumen ejecutivo, con un titular de una línea con la conclusión y "
+        "exactamente tres puntos con las cifras principales de las herramientas, sin "
+        "explicación extra. Si una herramienta regresó nota_madurez cópiala tal cual, si no, "
+        "no escribas ninguna nota de madurez."
+    ),
+}
+# nombre de cada estilo para mostrarlo en la barra lateral
+nombres_acciones = {
+    "corta": "Respuesta corta",
+    "detallada": "Respuesta detallada",
+    "con_tabla": "Con tabla",
+    "con_grafica": "Con gráfica",
+    "ejecutivo": "Resumen ejecutivo",
 }
 sin_respuesta = "el agente no alcanzo a escribir la respuesta"
 # Cuando el usuario pide un estilo explícito, aplicamos este mapeo en esa respuesta
@@ -53,8 +80,8 @@ def recompensa_automatica(respuesta):
     # si no hubo respuesta el estilo no le sirvio al usuario
     if r.startswith(sin_respuesta):
         return -1
-    # si el guardrail aviso es que hubo cifras que no se pudieron comprobar
-    if "aviso guardrail" in r:
+    # reconocemos el aviso nuevo y el viejo, los chats guardados de antes traen el viejo
+    if "para revisar" in r or "aviso guardrail" in r:
         return -0.5
     return 0
 
@@ -72,13 +99,13 @@ def registrar_evento(chat_id, texto, tipo, respuesta, accion, opinion="nada"):
             ultimo["recompensa"] = -1
         # La opinion viene del modelo rapido; aqui solo asignamos premio o castigo
         # si pide mas explicacion la respuesta corta no le alcanzo
-        elif opinion == "pide_mas_detalle" and ultimo["accion"] == "corta":
+        elif opinion == "pide_mas_detalle" and ultimo["accion"] in ("corta", "ejecutivo"):
             ultimo["recompensa"] = -1
         # si pide algo mas corto la respuesta detallada se paso
         elif opinion == "pide_menos" and ultimo["accion"] == "detallada":
             ultimo["recompensa"] = -1
         # si pide tabla y no se la dimos tambien es castigo
-        elif opinion == "pide_tabla" and ultimo["accion"] in ("corta", "detallada"):
+        elif opinion == "pide_tabla" and ultimo["accion"] not in (None, "con_tabla"):
             ultimo["recompensa"] = -1
         # si agradece o dice que estuvo bien la respuesta le sirvio
         elif opinion == "le_gusto":

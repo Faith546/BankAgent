@@ -38,7 +38,7 @@ Las reglas de este repo no son preferencias arbitrarias; aplican principios clá
 | `src/data/` | Ingesta del CSV a DuckDB y carga del diccionario `.xlsx`. | Solo lectura sobre `data/raw/`. |
 | `src/skills/` | Herramientas atómicas (`@tool` o servicios puros) sin estado de UI. | No importar `streamlit` dentro de `src/skills/`. No duplicar consultas SQL ni gráficas entre skills. |
 | `src/agent/` | Prompt contract, guardrails y grafo `LangGraph`. | Toda tool ejecutable por el LLM debe estar registrada en `TOOLS` / `TOOL_MAP`. |
-| `app/` | Interfaz Streamlit (`streamlit_app.py`). | Solo presentación, estado de sesión y llamadas a `src/agent/` y `src/skills/`. |
+| `app/` | Interfaz Streamlit (`streamlit_app.py` como entrada; vistas en `app/vistas/`). | Solo presentación, estado de sesión y llamadas a `src/agent/` y `src/skills/`. |
 | `templates/` | Plantillas corporativas (`.docx`, `.pptx`). | Prohibido guardar plantillas sueltas dentro de `src/skills/`. |
 | `outputs/cases/` | Expedientes auditados por `case_id` (`CASO-YYYY-XXXX`). | Todo entregable final trazable se guarda aquí. |
 
