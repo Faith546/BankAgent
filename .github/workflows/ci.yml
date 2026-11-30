@@ -42,3 +42,6 @@ jobs:
 
       - name: Run prompt contract generator offline tests (Issue 10)
         run: uv run pytest tests/test_prompt_contract_generator.py -v
+
+      - name: Run anti-hallucination and adversarial guardrail tests (Issue 11)
+        run: uv run pytest tests/test_hallucination_guardrails.py -v

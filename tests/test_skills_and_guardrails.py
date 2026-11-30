@@ -229,14 +229,20 @@ def test_guardrail_verifies_numbers() -> None:
 
 
 def test_golden_dataset_matches_duckdb() -> None:
-    """Verifica que los 10 casos del Golden Dataset coincidan exactamente con DuckDB."""
+    """Verifica que los 10 casos numéricos coincidan con DuckDB y existan >=5 adversariales."""
     cases = json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
-    assert len(cases) == 10
+    numeric_cases = [c for c in cases if not c.get("adversarial")]
+    adversarial_cases = [c for c in cases if c.get("adversarial")]
+    assert len(numeric_cases) == 10
+    assert len(adversarial_cases) >= 5
 
     con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
     try:
         for case in cases:
-            row = con.execute(case["sql_verificacion"]).fetchone()
+            sql = case.get("sql_verificacion")
+            if not sql:
+                continue
+            row = con.execute(sql).fetchone()
             assert row is not None
             for expected, actual in zip(case["cifras_esperadas"], row):
                 assert abs(float(expected) - float(actual)) < 1e-2, (

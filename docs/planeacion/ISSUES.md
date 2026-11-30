@@ -140,10 +140,10 @@ Este documento concentra las **13 issues oficiales** del equipo (`Jose`, `Fab`, 
 * **Labels:** `feat`, `agent`, `guardrails`, `benchmark` · **Prioridad:** `P0`
 * **Contexto:** Aunque ya existe un verificador Regex en `src/agent/guardrails.py`, necesitamos endurecerlo para que el agente **no alucine cifras, políticas ni columnas**, sepa abstenerse cuando no hay datos y pueda medirse con rigor científico.
 * **Criterios de aceptación:**
-  - [ ] Mejorar `src/agent/guardrails.py` para validar correctamente cifras con escalas (`M`, `K`, porcentajes, signos negativos) evitando falsos positivos y atrapando cualquier cifra fabricada.
-  - [ ] Exigir abstención explícita (*"No existen datos en el cubo para esta consulta"*) cuando DuckDB devuelva 0 filas, se pidan datos de clientes individuales (PII) o se hagan preguntas fuera del dominio bancario.
-  - [ ] Agregar al menos **5 casos adversariales** en `tests/golden_dataset.json` (producto inexistente, solicitud de cliente físico, pregunta fuera de banca, trampa `MOB = 0`, política inexistente).
-  - [ ] Correr `uv run python -m tests.smoke_test_agent --benchmark` y registrar el reporte de 0% alucinaciones en `docs/contexto/`.
+  - [x] Mejorar `src/agent/guardrails.py` para validar correctamente cifras con escalas (`M`, `K`, porcentajes, signos negativos) evitando falsos positivos y atrapando cualquier cifra fabricada. *(`_SCALED_NUMBER_REGEX` y `verify_response_numbers`)*
+  - [x] Exigir abstención explícita (*"No existen datos en el cubo para esta consulta"*) cuando DuckDB devuelva 0 filas, se pidan datos de clientes individuales (PII) o se hagan preguntas fuera del dominio bancario. *(`verify_abstention`, `_guardrail_node` y Regla 13 en `src/agent/prompts.py`)*
+  - [x] Agregar al menos **5 casos adversariales** en `tests/golden_dataset.json` (producto inexistente, solicitud de cliente físico, pregunta fuera de banca, trampa `MOB = 0`, política inexistente). *(`ADV-01`..`ADV-05` + `tests/test_hallucination_guardrails.py` en CI)*
+  - [ ] Correr `uv run python -m tests.smoke_test_agent --benchmark` y registrar en `docs/contexto/` el reporte de contención (objetivo: 0% de cifras fabricadas sin detección sobre los 15 casos del Golden Dataset, documentando explícitamente las limitaciones del guardrail y el rol de HITL). *(script listo; pendiente corrida en vivo con Ollama/GPU)*
 
 ### Issue 12 · `[Infra/Docker] Dockerización del proyecto en entorno sandbox local`
 * **Labels:** `feat`, `infra`, `docker`, `sandbox` · **Prioridad:** `P1`
