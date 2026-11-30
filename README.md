@@ -77,7 +77,9 @@ BankAgent/
 ├── .github/                    # CI (GitHub Actions PEP 8 + pytest), plantilla PR y Copilot
 ├── .streamlit/                 # Tema corporativo nativo Banamex (config.toml)
 ├── app/
-│   └── streamlit_app.py        # Consola ejecutiva híbrida (alertas, gráficas, dictamen, chat)
+│   ├── streamlit_app.py        # Punto de entrada: arma la página y llama a las vistas
+│   ├── constantes.py · estado.py · figuras.py
+│   └── vistas/                 # sidebar, financiero (KPIs/gráficas), dictamen, chat, resultados, politicas
 ├── src/
 │   ├── config.py               # Carga `.env`, rutas, paleta Banamex, modelos y umbrales
 │   ├── data/                   # Ingesta DuckDB (init_db.py) y diccionario Excel
