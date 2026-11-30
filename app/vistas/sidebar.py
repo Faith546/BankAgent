@@ -28,7 +28,6 @@ def render_logo() -> None:
 def render_sidebar(seccion: str) -> None:
     with st.sidebar:
         if seccion == SECCION_COPILOTO:
-            
             # mostramos como va aprendiendo la politica el estilo que le gusta al usuario
             with st.container(border=True):
                 st.markdown("**:material/psychology: Lo que el agente ha aprendido de ti**")
