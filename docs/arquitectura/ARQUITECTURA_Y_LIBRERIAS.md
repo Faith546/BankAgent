@@ -144,8 +144,12 @@ sequenceDiagram
    * Solo el modelo vive en el servidor: DuckDB, ChromaDB y las tools siguen corriendo donde se ejecuta el código. Guía: [`guia_servidor_remoto.md`](../guias/guia_servidor_remoto.md). Resultados medidos: [`benchmark_servidor_remoto_issue13.md`](../contexto/benchmark_servidor_remoto_issue13.md).
 
 7. **Contrato común de respuesta de las tools:**
-   * Todas las tools del agente responden con el mismo sobre `{"status": "ok|empty|error", "data": ..., "error": ...}` definido en [`src/skills/contracts.py`](../../src/skills/contracts.py) (`ok`, `empty`, `fail` y el decorador `@safe_tool`). Ninguna excepción llega al LLM sin estructura: los fallos regresan como `status: "error"` con un código de `ErrorCode` (por ejemplo `INVALID_FILTER` con `disponibles`).
+   * Todas las tools del agente responden con el mismo sobre `{"status": "ok|empty|error", "data": ..., "error": ...}` definido en [`src/skills/contracts.py`](../../src/skills/contracts.py) (`ok`, `empty`, `fail` y el decorador `@safe_tool`). Ninguna excepción llega al LLM sin estructura: los fallos regresan como `status: "error"` con un código de `ErrorCode` (por ejemplo `INVALID_FILTER` con `disponibles`, `OUT_OF_DOMAIN`, `SANDBOX_VIOLATION` o `INVALID_CONTRACT`).
    * Los consumidores en Python leen los resultados dentro de `data`. Detalle de códigos, cambios de prompt y benchmark antes/después: [`contratos_tools_issue3.md`](../contexto/contratos_tools_issue3.md).
+
+8. **Generador de Prompt Contracts para perfiles de agente (Issue 10):**
+   * [`src/skills/prompt_contract_generator.py`](../../src/skills/prompt_contract_generator.py) permite diseñar, validar (*fail-closed* contra dominio bancario, PII, sandbox y las 22 variables de `dictionary_loader.py`) y compilar Prompt Contracts (`.contract.json` + `.prompt.md`) tras aprobación humana (HITL) en `src/skills/generated/` (`GENERATED_SKILLS_DIR` y `ALLOWED_SANDBOX_LIBRARIES` en `src/config.py`).
+   * [`src/agent/graph.py`](../../src/agent/graph.py) y [`app/streamlit_app.py`](../../app/streamlit_app.py) permiten activar cualquier contrato aprobado como perfil del agente sin debilitar nunca las reglas duras de seguridad. Detalle y limitaciones conocidas: [`generador_contratos_prompt_issue10.md`](../contexto/generador_contratos_prompt_issue10.md).
 ---
 
 ## 5. Roadmap de Evolución del Equipo

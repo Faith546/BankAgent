@@ -20,8 +20,9 @@
 | 10 | [Guía de Arranque Local](guias/guia_arranque_local.md) | `guias/` | Configuración y ajustes locales (RTX 4070 / 8 GB VRAM) |
 | 11 | [Guía: Servidor Remoto con GPU](guias/guia_servidor_remoto.md) | `guias/` | Túnel SSH a la estación del Tec, `.env`, datos, Streamlit y problemas frecuentes |
 | 12 | [Contrato de tools (Issue 3)](contexto/contratos_tools_issue3.md) | `contexto/` | Sobre `status/data/error`, códigos de error, cambios de prompt y benchmark antes/después |
-| 13 | [Backlog de Issues del Equipo](planeacion/ISSUES.md) | `planeacion/` | Las 13 issues oficiales (`Jose`, `Fab`, `Diego` + equipo) con criterios de aceptación |
-| 14 | [Contexto Maestro MVP](arquitectura/MVP_CONTEXT_AGENT_BANAMEX.md) y [TASKS](planeacion/TASKS.md) | `arquitectura/` · `planeacion/` | Especificación original del cubo y progreso por etapas |
+| 13 | [Generador de Prompt Contracts (Issue 10)](contexto/generador_contratos_prompt_issue10.md) | `contexto/` | Estándar `PromptContractSpec`, validadores fail-closed, UI HITL y limitaciones |
+| 14 | [Backlog de Issues del Equipo](planeacion/ISSUES.md) | `planeacion/` | Las 13 issues oficiales (`Jose`, `Fab`, `Diego` + equipo) con criterios de aceptación |
+| 15 | [Contexto Maestro MVP](arquitectura/MVP_CONTEXT_AGENT_BANAMEX.md) y [TASKS](planeacion/TASKS.md) | `arquitectura/` · `planeacion/` | Especificación original del cubo y progreso por etapas |
 
 ---
 

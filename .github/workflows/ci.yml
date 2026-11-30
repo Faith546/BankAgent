@@ -38,3 +38,6 @@ jobs:
           or test_chats or test_clasificador or test_aprendizaje or test_reporte_generar
           or validate_ollama_base_url or load_dotenv or model_installed
           or test_envelope or test_safe_tool or rejects_invalid_filters"
+
+      - name: Run prompt contract generator offline tests (Issue 10)
+        run: uv run pytest tests/test_prompt_contract_generator.py -v

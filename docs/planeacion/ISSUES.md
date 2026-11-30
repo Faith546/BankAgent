@@ -127,10 +127,10 @@ Este documento concentra las **13 issues oficiales** del equipo (`Jose`, `Fab`, 
 * **Labels:** `feat`, `skills`, `contracts`, `security`, `sandbox` · **Prioridad:** `P0`
 * **Contexto:** Construir una Skill capaz de generar nuevos contratos de herramientas/agentes (esquema Pydantic + especificación de entrada/salida + validaciones + reglas de error + prompt de uso) de forma flexible, pero **estrictamente restringida al dominio financiero/bancario** y dentro de nuestro sandbox.
 * **Criterios de aceptación:**
-  - [ ] Definir el estándar de contrato generado (JSON/YAML + esquema Pydantic + casos de borde + criterios de parada).
-  - [ ] Implementar un **guardrail de dominio financiero/bancario** (tanto en el prompt como en validador determinista Python): rechazar cualquier solicitud de contrato/tool fuera de banca y finanzas.
-  - [ ] Validar automáticamente cada contrato generado contra el diccionario de variables (`src/data/dictionary_loader.py`) y las reglas de sandbox (solo lectura DuckDB, sin `subprocess`/`shell=True`, sin acceso a red, solo librerías permitidas).
-  - [ ] Guardar los contratos aprobados en un directorio controlado tras revisión *Human-in-the-Loop*, con pruebas unitarias cubriendo casos válidos (bancarios) y casos rechazados (fuera de dominio o inseguros).
+  - [x] Definir el estándar de contrato generado (JSON/YAML + esquema Pydantic + casos de borde + criterios de parada). *(`PromptContractSpec` y `render_prompt_contract()` en `src/skills/prompt_contract_generator.py`)*
+  - [x] Implementar un **guardrail de dominio financiero/bancario** (tanto en el prompt como en validador determinista Python): rechazar cualquier solicitud de contrato/tool fuera de banca y finanzas. *(`validate_banking_domain()` + `ErrorCode.OUT_OF_DOMAIN` fail-closed)*
+  - [x] Validar automáticamente cada contrato generado contra el diccionario de variables (`src/data/dictionary_loader.py`) y las reglas de sandbox (solo lectura DuckDB, sin `subprocess`/`shell=True`, sin acceso a red, solo librerías permitidas). *(`validate_cube_variables()`, `validate_sandbox_request()`, `validate_contract_spec()`)*
+  - [x] Guardar los contratos aprobados en un directorio controlado tras revisión *Human-in-the-Loop*, con pruebas unitarias cubriendo casos válidos (bancarios) y casos rechazados (fuera de dominio o inseguros). *(`src/skills/generated/`, pestaña "Contratos de Agente" + selector en `app/streamlit_app.py`, `tests/test_prompt_contract_generator.py` en CI)*
 
 ---
 

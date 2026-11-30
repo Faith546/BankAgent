@@ -66,16 +66,24 @@ class AgentState(TypedDict):
     seen_calls: list[str]
     token_usage: dict[str, Any]
     modelo: str
+    system_prompt: str
+    allowed_tools: list[str] | None
 
 
 def make_initial_state(
-    prompt: str, case_id: str = "CASO-2026-0001", modelo: str = OLLAMA_MODEL
+    prompt: str,
+    case_id: str = "CASO-2026-0001",
+    modelo: str = OLLAMA_MODEL,
+    system_prompt: str = SYSTEM_PROMPT,
+    allowed_tools: list[str] | None = None,
 ) -> AgentState:
     """Construye el estado inicial limpio para invocar el grafo."""
     return {
         "messages": [HumanMessage(content=prompt)],
         "case_id": case_id,
         "modelo": modelo,
+        "system_prompt": system_prompt or SYSTEM_PROMPT,
+        "allowed_tools": allowed_tools,
         "sql_queries": [],
         "evidence": [],
         "draft_dictamen": "",
@@ -110,7 +118,13 @@ def _get_llm(modelo: str = OLLAMA_MODEL):
     return ChatOllama(**kwargs)
 
 
-def _get_llm_with_tools(modelo: str = OLLAMA_MODEL):
+def _get_llm_with_tools(
+    modelo: str = OLLAMA_MODEL,
+    allowed_tools: list[str] | None = None,
+):
+    if allowed_tools:
+        selected = [t for t in TOOLS if t.name in allowed_tools]
+        return _get_llm(modelo).bind_tools(selected or TOOLS)
     return _get_llm(modelo).bind_tools(TOOLS)
 
 
@@ -134,8 +148,12 @@ def _extract_token_usage(
 
 
 def _agent_node(state: AgentState) -> dict[str, Any]:
-    llm_tools = _get_llm_with_tools(state.get("modelo", OLLAMA_MODEL))
-    messages = [SystemMessage(content=SYSTEM_PROMPT), *state["messages"]]
+    llm_tools = _get_llm_with_tools(
+        state.get("modelo", OLLAMA_MODEL),
+        allowed_tools=state.get("allowed_tools"),
+    )
+    active_prompt = state.get("system_prompt") or SYSTEM_PROMPT
+    messages = [SystemMessage(content=active_prompt), *state["messages"]]
     t0 = time.perf_counter()
     response = llm_tools.invoke(messages)
     elapsed = time.perf_counter() - t0
@@ -176,8 +194,9 @@ def _final_node(state: AgentState) -> dict[str, Any]:
         )
     )
     llm = _get_llm(state.get("modelo", OLLAMA_MODEL))
+    active_prompt = state.get("system_prompt") or SYSTEM_PROMPT
     t0 = time.perf_counter()
-    response = llm.invoke([SystemMessage(content=SYSTEM_PROMPT), *mensajes, cierre])
+    response = llm.invoke([SystemMessage(content=active_prompt), *mensajes, cierre])
     elapsed = time.perf_counter() - t0
     token_usage = _extract_token_usage(response, state.get("token_usage", {}), elapsed)
     return {
@@ -193,6 +212,11 @@ def _tools_node(state: AgentState) -> dict[str, Any]:
     tool_calls = getattr(last_msg, "tool_calls", None) or []
     seen = list(state.get("seen_calls", []))
     out_messages: list[ToolMessage] = []
+
+    allowed_tools = state.get("allowed_tools")
+    effective_tool_map = (
+        {k: v for k, v in TOOL_MAP.items() if k in allowed_tools} if allowed_tools else TOOL_MAP
+    )
 
     for call in tool_calls:
         name = call.get("name", "")
@@ -216,12 +240,12 @@ def _tools_node(state: AgentState) -> dict[str, Any]:
 
         signature = f"{name}:{json.dumps(args, sort_keys=True, ensure_ascii=False)}"
 
-        # Guardrail 1: Lista blanca
-        if name not in TOOL_MAP:
+        # Guardrail 1: Lista blanca (respetando también el subconjunto del Prompt Contract activo)
+        if name not in effective_tool_map:
             payload = fail(
                 ErrorCode.UNKNOWN_TOOL,
-                f"Tool '{name}' does not exist.",
-                disponibles=sorted(TOOL_MAP.keys()),
+                f"Tool '{name}' is not allowed for the active agent contract.",
+                disponibles=sorted(effective_tool_map.keys()),
             )
         # Guardrail 3: Antirrepetición (evita ciclos idénticos)
         elif signature in seen:
@@ -233,7 +257,7 @@ def _tools_node(state: AgentState) -> dict[str, Any]:
         else:
             seen.append(signature)
             try:
-                result = TOOL_MAP[name].invoke(args)
+                result = effective_tool_map[name].invoke(args)
                 payload = (
                     result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
                 )
