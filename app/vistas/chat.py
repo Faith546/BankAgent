@@ -10,13 +10,20 @@ from typing import Any
 
 import plotly.io as pio
 import streamlit as st
+import streamlit.components.v1 as components
 
-from app.constantes import PESTANA_RESULTADOS, PROJECT_ROOT
+from app.constantes import PROJECT_ROOT
 from app.estado import resolve_active_contract
 from app.figuras import resumir_figura
+from app.vistas.resultados import render_panel_resultados
 from src.agent.graph import build_agent_graph, make_initial_state
 from src.agent.guardrails import explicar_cifras
-from src.config import APRENDIZAJE_CADA_PREGUNTAS, HISTORIAL_CHARS, OLLAMA_MODEL, OLLAMA_MODELOS
+from src.config import (
+    APRENDIZAJE_CADA_PREGUNTAS,
+    HISTORIAL_CHARS,
+    OLLAMA_MODEL,
+    OLLAMA_MODELOS,
+)
 from src.skills.estadistica_tools import notas_de_madurez
 from src.skills.interpretacion import rag_dinamico
 from src.skills.interpretacion.analisis import (
@@ -33,6 +40,82 @@ from src.skills.report_tools import generar_reporte_chat as generar_reporte
 from src.skills.report_tools import grafica_chat
 from src.skills.viz_tools import graficas_del_agente
 
+# lo que se muestra al elegir modelo, de menor a mayor capacidad
+MODELOS_DESCRIPCION: dict[str, str] = {
+    "Rápido": "Respuestas ágiles, para consultas simples.",
+    "Normal": "Equilibrio entre velocidad y detalle.",
+    "Potente": "Análisis más profundo, tarda más.",
+}
+
+# ancho relativo del chat y del panel de resultados cuando el panel esta abierto
+ANCHO_CHAT_Y_PANEL = [1, 1]
+
+# la entrada queda pegada al fondo (como ChatGPT o Claude) y el aviso va debajo de ella
+CSS_CHAT = """
+<style>
+
+[data-testid="stBottomBlockContainer"] {
+    padding-bottom: 1rem !important;
+}
+[data-testid="stBottom"] [data-testid="stChatInput"] {
+    margin-bottom: 0;
+}
+.st-key-chat_header {
+    position: sticky;
+    top: 3.5rem;
+    z-index: 100;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+}
+.st-key-chat_cuerpo [data-testid="stHorizontalBlock"] {
+    align-items: stretch;
+}
+.st-key-chat_cuerpo [data-testid="stColumn"] > [data-testid="stVerticalBlock"] {
+    height: 100%;
+}
+.st-key-chat_panel {
+    position: sticky;
+    top: 4rem;
+    max-height: calc(100vh - 11rem);
+    overflow-y: auto;
+}
+</style>
+"""
+
+# con el panel abierto el cuadro de texto y su aviso se quedan solo en la mitad izquierda,
+# igual que el chat. 2rem es la mitad del espacio entre las dos columnas
+CSS_PANEL_ABIERTO = """
+<style>
+[data-testid="stBottom"] [data-testid="stChatInput"] {
+    max-width: calc(50% - 2rem);
+}
+
+.st-key-chat_panel {
+    border-left: 1px solid rgba(128, 128, 128, 0.25);
+    padding-left: 1.5rem;
+}
+</style>
+"""
+
+# el encabezado fijo toma el color de fondo de la app para no ser transparente al hacer scroll
+JS_FIJAR_ENCABEZADO = """
+try {
+  const doc = window.parent.document;
+  const enc = doc.querySelector('.st-key-chat_header');
+  const app = doc.querySelector('.stApp');
+  if (enc && app) { enc.style.backgroundColor = getComputedStyle(app).backgroundColor; }
+} catch (e) {}
+"""
+
+# baja la pagina hasta el ultimo mensaje cuando llega uno nuevo
+JS_BAJAR_CHAT = """
+try {
+  const zona = window.parent.document.querySelector('[data-testid="stMain"]');
+  if (zona) { zona.scrollTo({ top: zona.scrollHeight }); }
+} catch (e) {}
+"""
+
+# sin uso por ahora, las sugerencias se quitaron del chat y pueden volver mas adelante
 QUICK_PROMPTS: list[str] = [
     "¿Qué canal tiene peor pérdida neta en MOB >= 6?",
     "Compara Aeropuerto vs Branch en MOB >= 6",
@@ -82,6 +165,9 @@ def _agregar_resultado(chat: dict[str, Any], resultado: dict[str, Any], aviso: s
     resultado["fecha"] = datetime.now().strftime("%d/%m/%Y %H:%M")
     chat.setdefault("resultados", []).append(resultado)
     st.session_state["aviso_resultados"] = aviso
+    # el panel se abre solo y salta al resultado nuevo
+    st.session_state["panel_resultados_abierto"] = True
+    st.session_state[f"panel_sel_{chat['id']}"] = len(chat["resultados"]) - 1
 
 
 def _comprimir_en_fondo(chat_id: str) -> None:
@@ -93,12 +179,11 @@ def _comprimir_en_fondo(chat_id: str) -> None:
 
 
 def _grafica_en_pantalla(chat) -> dict[str, Any] | None:
-    # En Resultados es la ultima grafica pedida; en las demas pestañas la de graficas financieras
-    if st.session_state.get("pestana_activa") != PESTANA_RESULTADOS:
-        return st.session_state.get("grafica_actual")
+    # "esa grafica" es la ultima que se pidio al Copiloto (Resultados), si no ha pedido
+    # ninguna es la ultima que se vio en la pagina de Gráficas
     graficas = [r for r in chat.get("resultados", []) if r["tipo"] == "grafica"]
     if not graficas:
-        return None
+        return st.session_state.get("grafica_actual")
     ultima = graficas[-1]
     figuras = [pio.from_json(f) for f in ultima["figuras"]]
     return {
@@ -121,11 +206,13 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
     anteriores = [m[1] for m in chat["mensajes"] if m[0] == "user"]
 
     # El modelo seleccionado clasifica el destino y la opinion sobre la respuesta anterior
-    modelo = OLLAMA_MODELOS[st.session_state.get("modelo_elegido") or "Normal"]
+    # el selector solo existe en la pagina del chat, fuera de ella se usa el modelo guardado
+    elegido = st.session_state.get("modelo_elegido") or st.session_state.get("modelo_guardado")
+    modelo = OLLAMA_MODELOS[elegido or "Normal"]
     respuestas = [m[1] for m in chat["mensajes"] if m[0] == "assistant"]
     intencion = leer_intencion(user_q, respuestas[-1] if respuestas else "", modelo)
 
-    # si pregunta por la grafica que tiene en pantalla usamos la de la pestaña que esta viendo
+    # si pregunta por "esa grafica" usamos la ultima que pidio o la que vio en Gráficas
     if archivo is None and datos_grafica is None and intencion.destino == "grafica_en_pantalla":
         datos_grafica = _grafica_en_pantalla(chat)
 
@@ -217,10 +304,10 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
                     "docx": str(ruta),
                     "html": str(ruta_html or ""),
                 },
-                "Tu reporte está listo en la pestaña Resultados",
+                "Tu reporte está listo en el panel de Resultados",
             )
             answer = (
-                f"Listo, el reporte de {pregunta} está en la pestaña Resultados "
+                f"Listo, el reporte de {pregunta} está en el panel de Resultados "
                 "para revisarlo y descargarlo."
             )
             # el boton de descarga ya no va en el chat sino en resultados
@@ -241,11 +328,11 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
                     "figuras": res_grafica["figuras"],
                     "tabla": res_grafica["tabla"],
                 },
-                "Tu gráfica está lista en la pestaña Resultados",
+                "Tu gráfica está lista en el panel de Resultados",
             )
             answer = (
                 res_grafica["texto"] or "Listo."
-            ) + "\n\nLa gráfica y la tabla están en la pestaña Resultados."
+            ) + "\n\nLa gráfica y la tabla están en el panel de Resultados."
         except Exception as exc:  # noqa: BLE001
             answer = f"No se pudo generar la gráfica. {exc}"
 
@@ -309,18 +396,18 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
                 _agregar_resultado(
                     chat,
                     {"tipo": "grafica", "titulo": user_q, "figuras": figuras_agente},
-                    "Tu gráfica está lista en la pestaña Resultados",
+                    "Tu gráfica está lista en el panel de Resultados",
                 )
-                answer += "\n\nLa gráfica está en la pestaña Resultados."
+                answer += "\n\nLa gráfica está en el panel de Resultados."
             # Si respondio con tablas las pasamos a Resultados y en chat queda la explicacion
             answer, tablas = _separar_tablas(answer)
             if tablas:
                 _agregar_resultado(
                     chat,
                     {"tipo": "tabla", "titulo": user_q, "tablas": tablas},
-                    "La tabla está en la pestaña Resultados",
+                    "La tabla está en el panel de Resultados",
                 )
-                answer += "\n\nLa tabla está en la pestaña Resultados."
+                answer += "\n\nLa tabla está en el panel de Resultados."
             if not res.get("guardrail_passed", True):
                 # avisamos sin asustar y decimos que cuenta hizo el modelo para sacar cada cifra
                 cifras = res.get("guardrail_issues", [])
@@ -404,107 +491,175 @@ def _render_chats() -> None:
             st.rerun()
 
 
-def render_chat(case: dict[str, Any]) -> None:
-    """Columna del Copiloto Investigador: historial, modelo, preguntas sugeridas y chat."""
-    with st.container(border=True):
-        ch_l, ch_h, ch_r = st.columns([2, 1, 1], vertical_alignment="center")
-        with ch_l:
-            st.markdown("#### :material/forum: Copiloto Investigador")
-        with ch_h:
-            # el historial de conversaciones vive aqui junto al chat
-            with st.popover("Historial", icon=":material/history:", use_container_width=True):
-                _render_chats()
-        with ch_r:
-            if st.button(
+def _alternar_panel_resultados() -> None:
+    # el estado vive aparte de los widgets para que sobreviva al cambio de pagina
+    st.session_state["panel_resultados_abierto"] = not st.session_state.get(
+        "panel_resultados_abierto", False
+    )
+
+
+def _render_mensajes() -> tuple[str, list]:
+    """Dibuja los mensajes del chat abierto y devuelve su id y su historial."""
+    chat_id = st.session_state["chat_activo"]["id"]
+    historial_chat = st.session_state["chat_history"]
+    for i, item in enumerate(historial_chat):
+        with st.chat_message(item[0]):
+            st.markdown(item[1])
+            if len(item) > 2 and item[2] and Path(item[2]).exists():
+                # si descarga el reporte es recompensa para el agente
+                st.download_button(
+                    "Descargar reporte (.docx)",
+                    data=Path(item[2]).read_bytes(),
+                    file_name=Path(item[2]).name,
+                    icon=":material/download:",
+                    key=f"descarga_{chat_id}_{i}",
+                    on_click=aprendizaje.dar_recompensa,
+                    args=(chat_id, 1),
+                )
+            # Las graficas guardadas en JSON se reconstruyen interactivas
+            if len(item) > 3 and item[3]:
+                for k, figura_json in enumerate(item[3]):
+                    fig_chat = pio.from_json(figura_json)
+                    fig_chat.update_layout(width=None, height=360)
+                    st.plotly_chart(
+                        fig_chat,
+                        use_container_width=True,
+                        key=f"grafica_{chat_id}_{i}_{k}",
+                    )
+            # Los pulgares solo van en la ultima respuesta (recompensa al evento)
+            if item[0] == "assistant" and i == len(historial_chat) - 1:
+                st.feedback(
+                    "thumbs",
+                    key=f"pulgar_{chat_id}_{i}",
+                    on_change=_guardar_pulgar,
+                    args=(chat_id, f"pulgar_{chat_id}_{i}"),
+                )
+    return chat_id, historial_chat
+
+
+def _render_encabezado(compacto: bool) -> None:
+    """Titulo, modelo, historial y chat nuevo. Con el panel abierto el chat es angosto, asi que
+    Historial y Nuevo se muestran solo con su icono."""
+    # Streamlit borra el selector al salir de esta pagina, la eleccion se guarda aparte
+    modelo_previo = st.session_state.get("modelo_guardado", "Normal")
+    modelo_actual = st.session_state.get("modelo_elegido") or modelo_previo
+    modelos = list(OLLAMA_MODELOS)
+
+    anchos = [2.2, 1.3, 0.6, 0.6] if compacto else [2.2, 1.3, 1.2, 1, 2]
+    columnas = st.columns(anchos, vertical_alignment="center")
+    ch_l, ch_m, ch_h, ch_r = columnas[:4]
+    with ch_l:
+        st.markdown("#### :material/forum: Copiloto Investigador")
+    with ch_m:
+        # el usuario escoge con que modelo habla el agente del chat
+        with st.popover(modelo_actual, icon=":material/neurology:", use_container_width=True):
+            st.markdown("**Modelo**")
+            st.radio(
+                "Modelo",
+                options=modelos,
+                index=modelos.index(modelo_previo) if modelo_previo in modelos else 1,
+                key="modelo_elegido",
+                format_func=lambda m: f"{m} · {OLLAMA_MODELOS[m]}",
+                captions=[MODELOS_DESCRIPCION.get(m, "") for m in modelos],
+                label_visibility="collapsed",
+            )
+    st.session_state["modelo_guardado"] = st.session_state.get("modelo_elegido") or modelo_previo
+    with ch_h:
+        # el historial de conversaciones vive aqui junto al chat
+        if compacto:
+            popover_historial = st.popover(
+                ":material/history:", help="Historial", use_container_width=True
+            )
+        else:
+            popover_historial = st.popover(
+                "Historial", icon=":material/history:", use_container_width=True
+            )
+        with popover_historial:
+            _render_chats()
+    with ch_r:
+        if compacto:
+            nuevo = st.button(
+                ":material/add_comment:",
+                help="Nuevo chat",
+                use_container_width=True,
+                key="nuevo_chat_panel",
+            )
+        else:
+            nuevo = st.button(
                 "Nuevo",
                 icon=":material/add_comment:",
                 use_container_width=True,
                 key="nuevo_chat_panel",
-            ):
-                # si el chat actual sigue vacio no creamos otro
-                if st.session_state["chat_activo"]["mensajes"]:
-                    st.session_state["chat_activo"] = memoria.crear_chat()
-                st.rerun()
-
-        st.caption("Consulta ad-hoc el cubo DuckDB y las políticas internas.")
-
-        # el usuario escoge con que modelo habla el agente del chat
-        st.segmented_control(
-            "Modelo",
-            options=list(OLLAMA_MODELOS),
-            default="Normal",
-            key="modelo_elegido",
-            format_func=lambda m: f"{m} · {OLLAMA_MODELOS[m]}",
-            label_visibility="collapsed",
-        )
-
-        quick_choice = st.pills(
-            "Preguntas sugeridas",
-            options=QUICK_PROMPTS,
-            selection_mode="single",
-            label_visibility="collapsed",
-            key="quick_prompt_pills",
-        )
-
-        chat_box = st.container(height=420, border=False)
-        with chat_box:
-            if not st.session_state["chat_history"]:
-                st.info(
-                    "Haz una pregunta sobre cohortes, canales, scores o políticas de riesgo. "
-                    "El agente verificará todas las cifras en DuckDB.",
-                    icon=":material/lightbulb:",
-                )
-            chat_id = st.session_state["chat_activo"]["id"]
-            historial_chat = st.session_state["chat_history"]
-            for i, item in enumerate(historial_chat):
-                with st.chat_message(item[0]):
-                    st.markdown(item[1])
-                    if len(item) > 2 and item[2] and Path(item[2]).exists():
-                        # si descarga el reporte es recompensa para el agente
-                        st.download_button(
-                            "Descargar reporte (.docx)",
-                            data=Path(item[2]).read_bytes(),
-                            file_name=Path(item[2]).name,
-                            icon=":material/download:",
-                            key=f"descarga_{chat_id}_{i}",
-                            on_click=aprendizaje.dar_recompensa,
-                            args=(chat_id, 1),
-                        )
-                    # Las graficas guardadas en JSON se reconstruyen interactivas
-                    if len(item) > 3 and item[3]:
-                        for k, figura_json in enumerate(item[3]):
-                            fig_chat = pio.from_json(figura_json)
-                            fig_chat.update_layout(width=None, height=360)
-                            st.plotly_chart(
-                                fig_chat,
-                                use_container_width=True,
-                                key=f"grafica_{chat_id}_{i}_{k}",
-                            )
-                    # Los pulgares solo van en la ultima respuesta (recompensa al evento)
-                    if item[0] == "assistant" and i == len(historial_chat) - 1:
-                        st.feedback(
-                            "thumbs",
-                            key=f"pulgar_{chat_id}_{i}",
-                            on_change=_guardar_pulgar,
-                            args=(chat_id, f"pulgar_{chat_id}_{i}"),
-                        )
-
-        entrada = st.chat_input(
-            "Pregunta sobre el portafolio...",
-            accept_file=True,
-            file_type=["pdf", "docx", "png", "jpg", "jpeg"],
-        )
-        active_q = None
-        archivo = None
-        if entrada:
-            # si solo mandan el archivo sin texto pedimos un resumen
-            active_q = entrada.text or "Resume este documento"
-            archivo = entrada.files[0] if entrada.files else None
-        elif quick_choice and quick_choice != st.session_state.get("last_quick_prompt"):
-            st.session_state["last_quick_prompt"] = quick_choice
-            active_q = quick_choice
-
-        if active_q:
-            with st.spinner("Consultando agente..."):
-                send_copilot_message(active_q, case["case_id"], archivo)
+            )
+        if nuevo:
+            # si el chat actual sigue vacio no creamos otro
+            if st.session_state["chat_activo"]["mensajes"]:
+                st.session_state["chat_activo"] = memoria.crear_chat()
             st.rerun()
+
+
+def render_chat(case: dict[str, Any]) -> None:
+    """Pagina del Copiloto Investigador: encabezado con modelo e historial, mensajes y entrada."""
+    st.markdown(CSS_CHAT, unsafe_allow_html=True)
+    panel_abierto = st.session_state.get("panel_resultados_abierto", False)
+    if panel_abierto:
+        # el panel de resultados tiene su propio encabezado, aparte del chat
+        st.markdown(CSS_PANEL_ABIERTO, unsafe_allow_html=True)
+        col_chat, col_panel = st.columns(ANCHO_CHAT_Y_PANEL, gap="large")
+        with col_chat:
+            with st.container(key="chat_header"):
+                _render_encabezado(compacto=True)
+            chat_id, historial_chat = _render_mensajes()
+        with col_panel, st.container(key="chat_panel"):
+            p_titulo, p_cerrar = st.columns([5, 1], vertical_alignment="center")
+            with p_titulo:
+                st.markdown("#### :material/inventory_2: Resultados")
+            with p_cerrar:
+                st.button(
+                    ":material/right_panel_close:",
+                    help="Cerrar el panel de resultados",
+                    use_container_width=True,
+                    key="cerrar_panel_resultados",
+                    on_click=_alternar_panel_resultados,
+                )
+            render_panel_resultados()
+    else:
+        with st.container(key="chat_header"):
+            h_chat, h_panel = st.columns([14, 1], vertical_alignment="center")
+            with h_chat:
+                _render_encabezado(compacto=False)
+            with h_panel:
+                # el boton del panel va aparte de los botones del chat, en la esquina derecha
+                st.button(
+                    ":material/right_panel_open:",
+                    help="Ver resultados",
+                    use_container_width=True,
+                    key="abrir_panel_resultados",
+                    on_click=_alternar_panel_resultados,
+                )
+        chat_id, historial_chat = _render_mensajes()
+
+    # solo se baja al final cuando cambia la cantidad de mensajes o el chat abierto,
+    # asi no brinca si el usuario esta leyendo mensajes anteriores
+    marca = (chat_id, len(historial_chat))
+    bajar = st.session_state.get("chat_marca_scroll") != marca
+    st.session_state["chat_marca_scroll"] = marca
+    scripts = JS_FIJAR_ENCABEZADO + (JS_BAJAR_CHAT if bajar else "")
+    components.html(f"<script>{scripts}</script>", height=0)
+
+    entrada = st.chat_input(
+        "Pregunta sobre el portafolio...",
+        accept_file=True,
+        file_type=["pdf", "docx", "png", "jpg", "jpeg"],
+    )
+    active_q = None
+    archivo = None
+    if entrada:
+        # si solo mandan el archivo sin texto pedimos un resumen
+        active_q = entrada.text or "Resume este documento"
+        archivo = entrada.files[0] if entrada.files else None
+
+    if active_q:
+        with st.spinner("Consultando agente..."):
+            send_copilot_message(active_q, case["case_id"], archivo)
+        st.rerun()

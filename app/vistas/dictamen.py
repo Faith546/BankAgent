@@ -8,6 +8,7 @@ from typing import Any
 
 import streamlit as st
 
+from app.constantes import CHART_LABELS
 from app.estado import resolve_active_contract
 from src.agent.graph import build_agent_graph, make_initial_state
 from src.config import MAX_NCL_RATE_PCT, MAX_OVER30_RATE_PCT, OLLAMA_MODEL, OLLAMA_NUM_CTX
@@ -77,21 +78,30 @@ def render_dictamen(
     over30_val = float(resumen["over30_rate_pct"] or 0.0)
     roa_val = float(resumen["net_roa_pct"] or 0.0)
 
+    caso_key = st.session_state["selected_case_key"]
+    ia_lista = st.session_state.get("borrador_ia_caso") == caso_key
+
     with st.container(border=True):
+        st.markdown("##### Paso 1 · Redactar el borrador")
         act_l, act_r = st.columns([2, 1], vertical_alignment="center")
         with act_l:
-            st.markdown("#### Borrador de Dictamen Ejecutivo")
-            st.caption("Pausa Human-in-the-Loop: revisa y edita antes de compilar DOCX/PPTX.")
+            st.caption(
+                "La IA consulta la base de datos y las políticas y escribe una primera versión. "
+                "Puede tardar un par de minutos. Ese borrador se guarda como versión inicial."
+            )
         with act_r:
             if st.button(
-                "Analizar con IA",
+                "Redactar borrador con IA",
                 icon=":material/smart_toy:",
-                type="primary",
+                type="secondary" if ia_lista else "primary",
                 use_container_width=True,
             ):
                 with st.spinner(f"Consultando DuckDB, RAG y `{OLLAMA_MODEL}`..."):
                     try:
                         _run_agent_for_case(case)
+                        ia_lista = True
+                        st.session_state["borrador_ia_caso"] = caso_key
+                        st.session_state["borrador_ia_texto"] = st.session_state["draft_dictamen"]
                         st.toast(
                             "Borrador IA listo para revisión.",
                             icon=":material/check_circle:",
@@ -101,10 +111,26 @@ def render_dictamen(
                             f"Error al ejecutar Ollama/LangGraph: {exc}. "
                             "Verifica que Ollama esté abierto en `http://localhost:11434`."
                         )
+        if ia_lista:
+            st.caption(":material/check_circle: Borrador de IA listo, revísalo en el paso 2.")
 
+    with st.container(border=True):
+        st.markdown("##### Paso 2 · Revisar y editar")
+        if ia_lista:
+            st.caption(
+                "Este es el borrador redactado por la IA y es el que se incluirá en el reporte. "
+                "Revísalo y ajústalo a tu criterio, con un tono formal y claro. "
+                "Si vuelves a redactar con IA, se reemplaza el texto actual."
+            )
+        else:
+            st.caption(
+                "Este texto es el que se incluirá en el reporte. Puedes ajustarlo a tu criterio, "
+                "con un tono formal y claro. Si prefieres partir de una propuesta, "
+                "redáctala con IA en el paso 1."
+            )
         if st.session_state["guardrail_issues"]:
             st.warning(
-                "Guardrail detectó cifras no respaldadas en herramienta: "
+                "El verificador encontró cifras que no vienen de la base de datos: "
                 + ", ".join(st.session_state["guardrail_issues"]),
                 icon=":material/warning:",
             )
@@ -115,22 +141,28 @@ def render_dictamen(
             f"- Pérdida Neta (NCL/ENR): {resumen['ncl_rate_pct']}%\n"
             f"- Morosidad Over30 (Over30/ENR): {resumen['over30_rate_pct']}%\n"
             f"- Utilidad Neta acumulada: ${resumen['utilidad_neta']:,.2f}\n\n"
-            "Dictamen preliminar: presiona 'Analizar con IA' o edita este texto."
+            "Dictamen preliminar: presiona 'Redactar borrador con IA' o edita este texto."
         )
         edited_draft = st.text_area(
-            "Texto del dictamen",
+            "Texto del dictamen (editable)",
             value=default_draft,
-            height=220,
+            height=260,
             label_visibility="collapsed",
         )
         st.session_state["draft_dictamen"] = edited_draft
 
-        b1, b2 = st.columns(2)
-        with b1:
+    with st.container(border=True):
+        st.markdown("##### Paso 3 · Aprobar y descargar")
+        st.caption(
+            f"Gráfica que se incluye en el reporte: **{CHART_LABELS[chart_type]}** "
+            "(se cambia en la página Gráficas). Al aprobar se generan el Word, la presentación "
+            "y el PDF, y tu versión final se guarda en Git."
+        )
+        with st.container():
             if st.button(
-                "Aprobar y Generar DOCX/PPTX + Git Commit",
+                "Aprobar y generar reporte",
                 icon=":material/verified:",
-                type="primary",
+                type="primary" if ia_lista else "secondary",
                 use_container_width=True,
             ):
                 with st.spinner("Exportando PNG, compilando DOCX/PPTX y commiteando en Git..."):
@@ -261,20 +293,10 @@ def render_dictamen(
                         icon=":material/check_circle:",
                     )
 
-        with b2:
-            if st.button(
-                "Ver Git Diff de Auditoría",
-                icon=":material/difference:",
-                use_container_width=True,
-            ):
-                st.session_state["git_diff_text"] = get_case_diff(case["case_id"])
-
-        if st.session_state["git_diff_text"]:
-            st.code(st.session_state["git_diff_text"], language="diff")
-
         last_out = st.session_state.get("last_outputs", {})
         if last_out.get("ruta_docx") and Path(last_out["ruta_docx"]).exists():
             has_pdf = bool(last_out.get("ruta_pdf")) and Path(last_out["ruta_pdf"]).exists()
+            st.markdown("**Descargas**")
             cols_dl = st.columns(3 if has_pdf else 2)
             with cols_dl[0]:
                 st.download_button(
@@ -302,11 +324,18 @@ def render_dictamen(
                         use_container_width=True,
                     )
 
+        with st.expander(":material/difference: Ver qué cambió respecto al borrador"):
+            st.caption("Compara tu versión con el borrador original de la IA, según Git.")
+            if st.button("Mostrar cambios", key="ver_cambios"):
+                st.session_state["git_diff_text"] = get_case_diff(case["case_id"])
+            if st.session_state["git_diff_text"]:
+                st.code(st.session_state["git_diff_text"], language="diff")
+
 
 def render_auditoria() -> None:
     """Pestaña de auditoria: telemetria de contexto y consultas SQL del agente."""
     with st.container(border=True):
-        st.markdown("#### :material/speed: Telemetría de Ventana de Contexto")
+        st.markdown("#### :material/speed: Cuánta memoria usó la IA")
         tu = st.session_state.get("token_usage") or {}
         used_ctx = int(tu.get("prompt_eval_count", 0))
         max_ctx = max(int(tu.get("num_ctx", OLLAMA_NUM_CTX)), 1)
@@ -322,9 +351,9 @@ def render_auditoria() -> None:
         t3.metric("Última Latencia", f"{tu.get('last_latency_s', 0)} s", border=True)
 
     with st.container(border=True):
-        st.markdown("#### :material/code: Consultas SQL Ejecutadas por el Agente")
+        st.markdown("#### :material/code: Consultas que hizo el agente a la base de datos")
         if st.session_state["sql_queries"]:
             for q in st.session_state["sql_queries"]:
                 st.code(q, language="sql")
         else:
-            st.caption("Aún no se han ejecutado consultas Text-to-SQL en este caso.")
+            st.caption("Aún no hay consultas en este caso. Aparecen al redactar el borrador.")

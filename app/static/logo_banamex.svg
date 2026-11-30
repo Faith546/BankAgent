@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 32" width="200" height="32" role="img" aria-label="Banamex Risk Agent">
+  <g transform="translate(0,4)" fill="#F8FAFC">
+    <path d="M4 10h3v7H4zM10.5 10h3v7h-3zM2 19h20v3H2zM17 10h3v7h-3zM12 1 2 6v2h20V6z"/>
+  </g>
+  <text x="32" y="22" font-family="'Source Sans 3','Source Sans Pro','Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="600" fill="#F8FAFC">Banamex Risk Agent</text>
+</svg>
