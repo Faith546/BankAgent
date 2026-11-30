@@ -15,6 +15,8 @@ from typing import Any
 
 import streamlit as st
 
+from src.agent.prompts import SYSTEM_PROMPT
+from src.skills.prompt_contract_generator import load_approved_prompt_contract
 from src.skills.recuerdame import chats as memoria
 
 
@@ -30,6 +32,8 @@ def init_session_state() -> None:
         "git_diff_text": "",
         "token_usage": {},
         "last_quick_prompt": None,
+        "active_contract_id": "__default__",
+        "contract_draft_result": None,
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -54,3 +58,18 @@ def reset_case_state(case_key: str) -> None:
     st.session_state["guardrail_issues"] = []
     st.session_state["git_diff_text"] = ""
     st.session_state["last_outputs"] = {}
+
+
+def resolve_active_contract() -> tuple[str, list[str] | None, str]:
+    """Devuelve (system_prompt, allowed_tools, nombre_visible) del perfil de agente activo."""
+    contract_id = st.session_state.get("active_contract_id") or "__default__"
+    if contract_id != "__default__":
+        loaded = load_approved_prompt_contract(contract_id)
+        if loaded:
+            contract = loaded.get("contract") or {}
+            return (
+                str(loaded.get("prompt_markdown") or SYSTEM_PROMPT),
+                contract.get("allowed_tools"),
+                str(contract.get("agent_name_es") or contract_id),
+            )
+    return SYSTEM_PROMPT, None, "Analista General Banamex (Default)"

@@ -6,8 +6,8 @@ Sigue las mejores prácticas de diseño y tematización de Streamlit:
   `st.metric(..., border=True)`, `st.badge`, `st.tabs`, `st.pills` e íconos Material.
 
 Este archivo solo arma la pantalla. Cada zona vive en `app/vistas/`:
-sidebar, financiero (KPI y gráficas), dictamen (dictamen y auditoría) y
-chat, resultados y políticas (la familia del Copiloto).
+sidebar, financiero (KPI y gráficas), dictamen (dictamen y auditoría),
+chat, resultados, políticas y contratos (perfiles de agente).
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from app.constantes import PESTANAS  # noqa: E402
 from app.estado import init_session_state  # noqa: E402
 from app.vistas.chat import render_chat, send_copilot_message  # noqa: E402
+from app.vistas.contratos import render_contratos  # noqa: E402
 from app.vistas.dictamen import render_auditoria, render_dictamen  # noqa: E402
 from app.vistas.financiero import (  # noqa: E402
     cargar_resumen,
@@ -70,9 +71,14 @@ def main() -> None:
 
     with col_main:
         # La llave indica que pestaña esta abierta para contextualizar la grafica visible
-        tab_viz, tab_dictamen, tab_audit, tab_resultados, tab_politicas = st.tabs(
-            PESTANAS, key="pestana_activa", on_change="rerun"
-        )
+        (
+            tab_viz,
+            tab_dictamen,
+            tab_audit,
+            tab_resultados,
+            tab_politicas,
+            tab_contratos,
+        ) = st.tabs(PESTANAS, key="pestana_activa", on_change="rerun")
 
         # Aviso de nuevo contenido en Resultados (Streamlit no cambia de pestaña solo)
         aviso_resultados = st.session_state.pop("aviso_resultados", None)
@@ -99,6 +105,9 @@ def main() -> None:
 
         with tab_politicas:
             render_politicas()
+
+        with tab_contratos:
+            render_contratos()
 
     with col_chat:
         render_chat(case)

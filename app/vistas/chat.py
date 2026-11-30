@@ -12,6 +12,7 @@ import plotly.io as pio
 import streamlit as st
 
 from app.constantes import PESTANA_RESULTADOS, PROJECT_ROOT
+from app.estado import resolve_active_contract
 from app.figuras import resumir_figura
 from src.agent.graph import build_agent_graph, make_initial_state
 from src.agent.guardrails import explicar_cifras
@@ -272,11 +273,18 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
                 prompt_agente += f"Fragmentos de documentos del chat\n{fragmentos}\n\n"
             prompt_agente += f"Pregunta actual  {user_q}\n\n{aprendizaje.acciones[accion]}"
         try:
+            active_prompt, active_tools, _ = resolve_active_contract()
             chat_graph = build_agent_graph(with_interrupt=False)
             # cada pregunta va en su propio hilo porque el historial ya se lo pasamos nosotros,
             # si se usa el mismo hilo langgraph acumula todos los mensajes y se llena el contexto
             res = chat_graph.invoke(
-                make_initial_state(prompt=prompt_agente, case_id=case_id, modelo=modelo),
+                make_initial_state(
+                    prompt=prompt_agente,
+                    case_id=case_id,
+                    modelo=modelo,
+                    system_prompt=active_prompt,
+                    allowed_tools=active_tools,
+                ),
                 config={
                     "configurable": {"thread_id": f"copilot-{chat['id']}-{len(chat['mensajes'])}"}
                 },

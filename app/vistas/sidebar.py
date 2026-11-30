@@ -19,6 +19,7 @@ from src.config import (
     OLLAMA_REASONING,
     VALID_CHANNELS,
 )
+from src.skills.prompt_contract_generator import list_approved_prompt_contracts
 from src.skills.recuerdame import aprendizaje
 
 
@@ -138,6 +139,30 @@ def render_sidebar() -> dict[str, Any] | None:
                 f"Aprendido de {tabla_estilos.get('n', 0)} respuestas "
                 f"(se actualiza cada {APRENDIZAJE_CADA_PREGUNTAS} preguntas)."
             )
+
+        st.divider()
+        with st.container(border=True):
+            st.markdown("**:material/contract: Perfil de Agente Activo**")
+            approved_contracts = list_approved_prompt_contracts()
+            contract_options = ["__default__", *[c["contract_id"] for c in approved_contracts]]
+            contract_labels = {
+                "__default__": "Analista General Banamex (Default)",
+                **{c["contract_id"]: c["agent_name_es"] for c in approved_contracts},
+            }
+            current_cid = st.session_state.get("active_contract_id", "__default__")
+            if current_cid not in contract_options:
+                current_cid = "__default__"
+            chosen_cid = st.selectbox(
+                "Perfil de agente (Prompt Contract)",
+                options=contract_options,
+                index=contract_options.index(current_cid),
+                format_func=lambda cid: contract_labels[cid],
+                label_visibility="collapsed",
+                key="sidebar_contract_selector",
+            )
+            st.session_state["active_contract_id"] = chosen_cid
+            if chosen_cid != "__default__":
+                st.caption("Perfil personalizado activo (reglas de seguridad intactas).")
 
         st.divider()
         think_tag = "ON" if OLLAMA_REASONING else "OFF"

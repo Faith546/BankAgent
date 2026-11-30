@@ -16,6 +16,7 @@ PESTANAS = [
     ":material/database: Auditoría SQL & Telemetría",
     PESTANA_RESULTADOS,
     ":material/policy: Políticas",
+    ":material/contract: Contratos de Agente",
 ]
 
 CHART_LABELS: dict[ChartType, str] = {
@@ -25,4 +26,27 @@ CHART_LABELS: dict[ChartType, str] = {
     "heatmap_severidad": "Heatmap Severidad",
     "matriz_cuadrantes": "Matriz Cuadrantes",
     "embudo_cobranza": "Embudo Cobranza",
+}
+
+TOOL_FRIENDLY_LABELS: dict[str, str] = {
+    "obtener_resumen_portafolio": "Resumen de KPIs del portafolio",
+    "obtener_curva_maduracion": "Curvas de maduración (MOB)",
+    "ejecutar_sql_select_seguro": "Consultas analíticas avanzadas",
+    "consultar_politica_riesgo": "Consulta de políticas de riesgo",
+    "generar_grafica_portafolio": "Generación de gráficas financieras",
+    "compilar_entregables_ejecutivos": "Entregables ejecutivos (Word/PPTX/PDF)",
+    "perfil_estadistico_segmento": "Perfil estadístico y dispersión",
+    "comparar_periodos_tendencia": "Comparación de periodos y tendencia",
+    "descomponer_variacion": "Descomposición de variación (mix vs tasa)",
+    "calcular_payback_adquisicion": "Cálculo de payback de adquisición",
+}
+
+DOMAIN_CATEGORY_LABELS: dict[str, str] = {
+    "risk_analytics": "Análisis de riesgo",
+    "collections": "Cobranza y recuperación",
+    "profitability": "Rentabilidad y payback",
+    "policy_compliance": "Políticas y cumplimiento",
+    "executive_audit": "Auditoría de comité",
+    "portfolio_monitoring": "Monitoreo de portafolio",
+    "portfolio_reporting": "Reportes y presentaciones",
 }

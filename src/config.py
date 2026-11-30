@@ -70,6 +70,35 @@ TEMPLATES_DIR: Path = PROJECT_ROOT / "templates"
 OUTPUTS_DIR: Path = PROJECT_ROOT / "outputs"
 CASES_DIR: Path = OUTPUTS_DIR / "cases"
 MEMORIA_UTIL_DIR: Path = DATA_DIR / "memoria_util"
+GENERATED_SKILLS_DIR: Path = PROJECT_ROOT / "src" / "skills" / "generated"
+
+# Librerías permitidas dentro del sandbox (alineadas a pyproject.toml)
+ALLOWED_SANDBOX_LIBRARIES: tuple[str, ...] = (
+    "duckdb",
+    "pandas",
+    "pyarrow",
+    "openpyxl",
+    "ollama",
+    "langchain-core",
+    "langchain-ollama",
+    "langgraph",
+    "langgraph-checkpoint-sqlite",
+    "pydantic",
+    "chromadb",
+    "langchain-community",
+    "plotly",
+    "kaleido",
+    "matplotlib",
+    "seaborn",
+    "python-docx",
+    "python-pptx",
+    "jinja2",
+    "streamlit",
+    "pymupdf",
+    "scikit-learn",
+    "joblib",
+    "xhtml2pdf",
+)
 
 
 def resolve_raw_csv_path() -> Path:

@@ -8,6 +8,7 @@ from typing import Any
 
 import streamlit as st
 
+from app.estado import resolve_active_contract
 from src.agent.graph import build_agent_graph, make_initial_state
 from src.config import MAX_NCL_RATE_PCT, MAX_OVER30_RATE_PCT, OLLAMA_MODEL, OLLAMA_NUM_CTX
 from src.skills.git_governance import (
@@ -27,10 +28,17 @@ def _run_agent_for_case(case: dict[str, Any]) -> None:
         "maduración, consulta el manual de apetito de riesgo y redacta un dictamen ejecutivo "
         "con recomendación concreta (Expandir, Restringir Línea o Suspender Originación)."
     )
+    active_prompt, active_tools, _ = resolve_active_contract()
     graph = build_agent_graph(with_interrupt=True)
     config = {"configurable": {"thread_id": f"case-{case['case_id']}"}}
     result = graph.invoke(
-        make_initial_state(prompt=prompt, case_id=case["case_id"]), config=config
+        make_initial_state(
+            prompt=prompt,
+            case_id=case["case_id"],
+            system_prompt=active_prompt,
+            allowed_tools=active_tools,
+        ),
+        config=config,
     )
 
     draft = result.get("draft_dictamen", "")
