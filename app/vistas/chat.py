@@ -228,6 +228,28 @@ def _grafica_en_pantalla(chat) -> dict[str, Any] | None:
     }
 
 
+_AYUDA_RE = re.compile(
+    r"\b(que\s+puedes\s+hacer|que\s+puedo\s+hacer|como\s+funciona|"
+    r"para\s+que\s+sirve|recomendame\s+.*metricas|recomiendame\s+.*metricas|"
+    r"que\s+metricas\s+.*empezar|ayuda\s+para\s+empezar)\b",
+    re.IGNORECASE,
+)
+
+
+def _es_pregunta_ayuda(texto: str) -> bool:
+    """Detecta meta-preguntas sobre capacidades de la app (evita mandarlas a generar_reporte)."""
+    norm = (
+        (texto or "")
+        .lower()
+        .replace("á", "a")
+        .replace("é", "e")
+        .replace("í", "i")
+        .replace("ó", "o")
+        .replace("ú", "u")
+    )
+    return bool(_AYUDA_RE.search(norm))
+
+
 def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=None) -> None:
     t0_msg = time.perf_counter()
     logged_telemetry = False
@@ -254,21 +276,27 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
         datos_grafica = _grafica_en_pantalla(chat)
 
     # vemos que tipo de pregunta es para saber a donde mandarla
+    es_ayuda = archivo is None and datos_grafica is None and _es_pregunta_ayuda(user_q)
+    pidio_tabla_explicita = solicita_tabla(user_q)
     if archivo is not None:
         tipo = "documento"
     elif datos_grafica is not None:
         tipo = "grafica_panel"
+    elif es_ayuda or pidio_tabla_explicita:
+        # Meta-preguntas de ayuda y solicitudes de tabla siempre van al agente (nunca a reporte)
+        tipo = "agente"
     elif intencion.destino in ("reporte", "grafica", "conversacion"):
         tipo = intencion.destino
     else:
         tipo = "agente"
-    # la politica escoge el estilo de respuesta en las preguntas al agente, el historial va fijo
-    accion = aprendizaje.elegir_accion(tipo) if tipo == "agente" else None
+    # la politica escoge el estilo solo en preguntas de datos al agente (no en meta-ayuda)
+    accion = aprendizaje.elegir_accion(tipo) if (tipo == "agente" and not es_ayuda) else None
     # Si el usuario pidio un estilo explicito lo aplicamos tambien en documentos y graficas
     # y esa respuesta no cuenta para aprender porque no la escogio la politica
-    pidio_tabla_explicita = solicita_tabla(user_q)
-    forzado = tipo in ("agente", "documento", "grafica_panel") and (
-        intencion.opinion in aprendizaje.pedido_a_estilo or pidio_tabla_explicita
+    forzado = (
+        not es_ayuda
+        and tipo in ("agente", "documento", "grafica_panel")
+        and (intencion.opinion in aprendizaje.pedido_a_estilo or pidio_tabla_explicita)
     )
     if forzado:
         accion = (
@@ -354,7 +382,15 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
             # el boton de descarga ya no va en el chat sino en resultados
             ruta = ""
         except Exception as exc:  # noqa: BLE001
-            answer = f"No se pudo generar el reporte. {exc}"
+            err_txt = str(exc)
+            if "Qwen no pudo escribir el reporte" in err_txt or "index out of range" in err_txt:
+                answer = (
+                    "Para generar un reporte necesito que me indiques al menos un canal, "
+                    "producto o segmento específico (por ejemplo: *'Hazme un reporte del canal "
+                    "Branch'* o *'Reporte del producto Oro en MOB >= 6'*)."
+                )
+            else:
+                answer = f"No se pudo generar el reporte. {exc}"
 
     elif tipo == "grafica":
         # Armamos la grafica con la misma logica del reporte y la enviamos a Resultados
@@ -385,8 +421,10 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
                 fragmentos = rag_dinamico.buscar(user_q)
         except Exception as exc:  # noqa: BLE001
             print("no se pudo buscar en el rag", exc)
-        # le pegamos a la pregunta el estilo que escogio la politica
-        prompt_agente = f"{user_q}\n\n{aprendizaje.acciones[accion]}"
+        # le pegamos a la pregunta el estilo que escogio la politica (si aplica)
+        instruccion_estilo = aprendizaje.acciones.get(accion, "") if accion else ""
+        sufijo_estilo = f"\n\n{instruccion_estilo}" if instruccion_estilo else ""
+        prompt_agente = f"{user_q}{sufijo_estilo}"
         if historial or fragmentos:
             # el historial solo sirve para entender referencias, no para limitar la pregunta nueva
             prompt_agente = (
@@ -399,7 +437,7 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
             )
             if fragmentos:
                 prompt_agente += f"Fragmentos de documentos del chat\n{fragmentos}\n\n"
-            prompt_agente += f"Pregunta actual  {user_q}\n\n{aprendizaje.acciones[accion]}"
+            prompt_agente += f"Pregunta actual  {user_q}{sufijo_estilo}"
         try:
             active_prompt, active_tools, _ = resolve_active_contract()
             chat_graph = build_agent_graph(with_interrupt=False)
