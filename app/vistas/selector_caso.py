@@ -96,6 +96,9 @@ def caso_activo() -> dict[str, Any] | None:
 def render_selector_caso() -> dict[str, Any] | None:
     """Barra de arriba: canal a la izquierda, casos en alerta a la derecha. Regresa el caso."""
     previo = st.session_state.get("canal_filtro", "Todos")
+    # con key fija y sin default el widget no se reinicia y no hay que dar dos clics
+    if "pills_canal" not in st.session_state:
+        st.session_state["pills_canal"] = previo
     col_canal, col_caso = st.columns([3, 2], vertical_alignment="bottom")
     with col_canal:
         st.caption("Canal")
@@ -103,9 +106,9 @@ def render_selector_caso() -> dict[str, Any] | None:
             st.pills(
                 "Canal",
                 options=["Todos", *VALID_CHANNELS],
-                default=previo,
                 selection_mode="single",
                 label_visibility="collapsed",
+                key="pills_canal",
             )
             or previo
         )
@@ -118,13 +121,16 @@ def render_selector_caso() -> dict[str, Any] | None:
             st.info("Ningún segmento supera los límites en este canal.")
             return None
         claves = [_clave(a) for a in alertas]
-        guardada = st.session_state.get("selected_case_key", "")
-        indice = claves.index(guardada) if guardada in claves else 0
-        elegido = st.selectbox(
+        por_clave = dict(zip(claves, alertas))
+        # si el caso guardado no esta en este canal, empezamos por el primero
+        if st.session_state.get("selector_caso") not in claves:
+            guardada = st.session_state.get("selected_case_key", "")
+            st.session_state["selector_caso"] = guardada if guardada in claves else claves[0]
+        elegida = st.selectbox(
             f"Casos en alerta ({len(alertas)})",
-            options=range(len(alertas)),
-            index=indice,
-            format_func=lambda i: _etiqueta(alertas[i]),
+            options=claves,
+            format_func=lambda c: _etiqueta(por_clave[c]),
+            key="selector_caso",
             help=(
                 f"Segmentos con cuentas de {MIN_MATURE_MOB}+ meses cuya pérdida neta (NCL) "
                 f"pasa de {MAX_NCL_RATE_PCT}% o cuya cartera con más de 30 días de atraso "
@@ -132,7 +138,7 @@ def render_selector_caso() -> dict[str, Any] | None:
             ),
         )
 
-    caso = alertas[elegido]
+    caso = por_clave[elegida]
     if st.session_state["selected_case_key"] != _clave(caso):
         reset_case_state(_clave(caso))
     return caso

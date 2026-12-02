@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import streamlit as st
+from PIL import Image
 
 from app.constantes import PROJECT_ROOT, SECCION_COPILOTO
 from src.config import (
@@ -15,12 +16,19 @@ from src.skills.prompt_contract_generator import list_approved_prompt_contracts
 from src.skills.recuerdame import aprendizaje
 
 
+@st.cache_data
+def _recortar(ruta: str) -> Image.Image:
+    # quitamos el margen transparente para que el logo ocupe todo el alto que deja streamlit
+    imagen = Image.open(ruta).convert("RGBA")
+    return imagen.crop(imagen.getchannel("A").getbbox())
+
+
 def render_logo() -> None:
     """Logo arriba del menu lateral, con la barra escondida solo se ve el icono."""
     estaticos = PROJECT_ROOT / "app" / "static"
     st.logo(
-        str(estaticos / "logo_banamex.svg"),
-        icon_image=str(estaticos / "icono_banamex.svg"),
+        _recortar(str(estaticos / "logo_banamex_oficial.png")),
+        icon_image=_recortar(str(estaticos / "icono_banamex_oficial.png")),
         size="large",
     )
 

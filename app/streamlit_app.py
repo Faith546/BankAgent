@@ -97,6 +97,28 @@ def pagina_chat() -> None:
     render_chat(case)
 
 
+def _botones_rojos() -> None:
+    # pintamos los botones secundarios con el color principal del tema
+    rojo = st.get_option("theme.primaryColor")
+    st.markdown(
+        f"""
+        <style>
+        button[kind="secondary"], button[kind="secondaryFormSubmit"] {{
+            background-color: {rojo};
+            border-color: {rojo};
+            color: #FFFFFF;
+        }}
+        button[kind="secondary"]:hover, button[kind="secondaryFormSubmit"]:hover {{
+            filter: brightness(0.9);
+            color: #FFFFFF;
+            border-color: {rojo};
+        }}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def main() -> None:
     st.set_page_config(
         page_title="Banamex Risk Agent — Consola Ejecutiva",
@@ -106,6 +128,7 @@ def main() -> None:
     )
     init_session_state()
     render_logo()
+    _botones_rojos()
 
     if not DUCKDB_PATH.exists():
         st.error(
