@@ -23,7 +23,7 @@ flowchart TD
     S5["Skill 5: git_governance.py<br/>Git subprocess (shell=False)"]
 
     DB[("cubo_banamex.duckdb<br/>1.08M filas · 64k cohortes")]
-    POL[("ChromaDB local<br/>manual_apetito_riesgo.md")]
+    POL[("ChromaDB local<br/>manual + glosario + guía")]
     OUT[("outputs/cases/CASO-*/<br/>DOCX, PPTX, PNG, SQL, JSON")]
 
     UI -->|"1. Pregunta / Caso"| ORQ
@@ -122,7 +122,7 @@ sequenceDiagram
 
 1. **Separación estricta de motores:**
    * `DuckDB` = **100% datos tabulares numéricos** (`base_cards_sintetica.csv`), siempre en modo `read_only=True` para el agente.
-   * `ChromaDB` = **100% texto normativo** (`manual_apetito_riesgo.md`). Nunca se vectorizan filas del CSV.
+   * `ChromaDB` = **100% texto normativo y documental** (`manual_apetito_riesgo.md`, `glosario_portafolio_banamex.md` y `guia_capacidades_bankagent.md`) con *contextual chunking* y filtro de distancia L2. Nunca se vectorizan filas del CSV.
    * `SQLite` (`checkpoints.db`) = **100% estado de conversación y pausas** de LangGraph.
 2. **Los 5 Guardrails implementados (independientes del LLM):**
    * **Lista blanca (`TOOL_MAP`):** Ninguna función fuera del diccionario registrado puede ejecutarse.
@@ -150,6 +150,14 @@ sequenceDiagram
 8. **Generador de Prompt Contracts para perfiles de agente (Issue 10):**
    * [`src/skills/prompt_contract_generator.py`](../../src/skills/prompt_contract_generator.py) permite diseñar, validar (*fail-closed* contra dominio bancario, PII, sandbox y las 22 variables de `dictionary_loader.py`) y compilar Prompt Contracts (`.contract.json` + `.prompt.md`) tras aprobación humana (HITL) en `src/skills/generated/` (`GENERATED_SKILLS_DIR` y `ALLOWED_SANDBOX_LIBRARIES` en `src/config.py`).
    * [`src/agent/graph.py`](../../src/agent/graph.py) y [`app/streamlit_app.py`](../../app/streamlit_app.py) permiten activar cualquier contrato aprobado como perfil del agente sin debilitar nunca las reglas duras de seguridad. Detalle y limitaciones conocidas: [`generador_contratos_prompt_issue10.md`](../contexto/generador_contratos_prompt_issue10.md).
+
+9. **Observabilidad ML y DevOps (Telemetría Local):**
+   * [`src/observability/telemetry.py`](../../src/observability/telemetry.py) registra cada ejecución del grafo en formato JSONL local (`TELEMETRY_LOG_PATH = data/state/telemetry.jsonl`) con tokens de entrada/salida, velocidad (`tokens/s`), latencia, bytes transferidos, herramientas invocadas y eventos de guardrail.
+   * La vista [`app/vistas/observabilidad.py`](../../app/vistas/observabilidad.py) (**Métricas y DevOps**) monitorea salud de conexiones (Ollama, DuckDB, ChromaDB, SQLite) y compara modelos locales (`qwen3.5:4b` vs. `qwen3.5:9b`). Detalle: [`observabilidad_ml_devops.md`](../contexto/observabilidad_ml_devops.md).
+
+10. **Contextualización RAG y Enrutamiento del Copiloto:**
+    * La base normativa en `data/politicas_internas/` integra el manual de apetito de riesgo, el diccionario oficial de las 22 variables con valores de `STRATEGY_SEGMENT` y conceptos estadísticos, y la guía de las 6 gráficas + matriz de decisión de dictámenes, indexados con *chunking contextual* y umbral de distancia L2.
+    * [`app/vistas/chat.py`](../../app/vistas/chat.py) y [`src/agent/prompts.py`](../../src/agent/prompts.py) separan preguntas de ayuda/capacidades del generador de reportes y garantizan tablas Pandas descargables ([`src/skills/table_tools.py`](../../src/skills/table_tools.py)) en consultas y *follow-ups*. Detalle: [`contextualizacion_rag_y_routing.md`](../contexto/contextualizacion_rag_y_routing.md).
 ---
 
 ## 5. Roadmap de Evolución del Equipo

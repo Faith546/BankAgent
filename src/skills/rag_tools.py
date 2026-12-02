@@ -13,6 +13,7 @@ from src.config import CHROMADB_DIR, OLLAMA_BASE_URL, OLLAMA_EMBED_MODEL, POLICI
 from src.skills.contracts import ErrorCode, empty, fail, ok, safe_tool
 
 COLLECTION_NAME = "politicas_riesgo_banamex"
+RAG_MAX_DISTANCE = 1.35
 
 
 class RagQueryInput(BaseModel):
@@ -81,19 +82,34 @@ def consultar_politica_riesgo(consulta: str) -> str:
         if collection.count() == 0:
             ingest_policies()
 
-        results = collection.query(query_texts=[consulta], n_results=3)
+        results = collection.query(
+            query_texts=[consulta],
+            n_results=4,
+            include=["documents", "metadatas", "distances"],
+        )
         documents = results.get("documents", [[]])[0]
         metadatas = results.get("metadatas", [[]])[0]
+        distances = (
+            results.get("distances", [[]])[0]
+            if results.get("distances")
+            else [0.0] * len(documents)
+        )
 
-        if not documents:
+        matches = [
+            {
+                "fuente": meta.get("source", "manual"),
+                "distancia": round(float(dist), 3) if dist is not None else 0.0,
+                "contenido": doc,
+            }
+            for doc, meta, dist in zip(documents, metadatas, distances)
+            if dist is None or float(dist) <= RAG_MAX_DISTANCE
+        ]
+
+        if not matches:
             return empty(
                 "No se encontraron políticas relevantes para la consulta.", consulta=consulta
             )
 
-        matches = [
-            {"fuente": meta.get("source", "manual"), "contenido": doc}
-            for doc, meta in zip(documents, metadatas)
-        ]
         return ok({"consulta": consulta, "politicas": matches})
     except Exception as exc:  # noqa: BLE001
         return fail(
