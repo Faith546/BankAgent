@@ -155,9 +155,10 @@ sequenceDiagram
    * [`src/observability/telemetry.py`](../../src/observability/telemetry.py) registra cada ejecución del grafo en formato JSONL local (`TELEMETRY_LOG_PATH = data/state/telemetry.jsonl`) con tokens de entrada/salida, velocidad (`tokens/s`), latencia, bytes transferidos, herramientas invocadas y eventos de guardrail.
    * La vista [`app/vistas/observabilidad.py`](../../app/vistas/observabilidad.py) (**Métricas y DevOps**) monitorea salud de conexiones (Ollama, DuckDB, ChromaDB, SQLite) y compara modelos locales (`qwen3.5:4b` vs. `qwen3.5:9b`). Detalle: [`observabilidad_ml_devops.md`](../contexto/observabilidad_ml_devops.md).
 
-10. **Contextualización RAG y Enrutamiento del Copiloto:**
+10. **Contextualización RAG, Enrutamiento y Tools de Archivos/Reportes (12 tools):**
     * La base normativa en `data/politicas_internas/` integra el manual de apetito de riesgo, el diccionario oficial de las 22 variables con valores de `STRATEGY_SEGMENT` y conceptos estadísticos, y la guía de las 6 gráficas + matriz de decisión de dictámenes, indexados con *chunking contextual* y umbral de distancia L2.
-    * [`app/vistas/chat.py`](../../app/vistas/chat.py) y [`src/agent/prompts.py`](../../src/agent/prompts.py) separan preguntas de ayuda/capacidades del generador de reportes y garantizan tablas Pandas descargables ([`src/skills/table_tools.py`](../../src/skills/table_tools.py)) en consultas y *follow-ups*. Detalle: [`contextualizacion_rag_y_routing.md`](../contexto/contextualizacion_rag_y_routing.md).
+    * [`src/skills/archivos_tools.py`](../../src/skills/archivos_tools.py) añade las tools `consultar_documentos_adjuntos` (cruzar PDF/Word/imágenes de `rag_dinamico` contra DuckDB) y `consultar_reportes_previos` (consulta de solo lectura con bloqueo de *path traversal* sobre `outputs/cases/` y `outputs/reportes/`), totalizando 12 tools registradas en `TOOL_MAP`.
+    * [`app/vistas/chat.py`](../../app/vistas/chat.py) y [`src/agent/prompts.py`](../../src/agent/prompts.py) separan preguntas de ayuda/capacidades del generador de reportes, enrutan *follow-ups* de interpretación de gráficas/tablas a sus cifras reales y garantizan tablas Pandas descargables ([`src/skills/table_tools.py`](../../src/skills/table_tools.py)). Detalle: [`contextualizacion_rag_y_routing.md`](../contexto/contextualizacion_rag_y_routing.md).
 ---
 
 ## 5. Roadmap de Evolución del Equipo

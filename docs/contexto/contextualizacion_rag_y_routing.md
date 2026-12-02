@@ -48,6 +48,11 @@ Al probar preguntas conversacionales y de exploración en el chat (ej. *"¿qué 
   - [`src/skills/cubo_sql_tools.py`](../../src/skills/cubo_sql_tools.py): `obtener_resumen_portafolio` incluye `vintage_min`, `vintage_max` y `madurez_suficiente` (`max_mob >= 6`) para verificación inmediata de cobertura.
   - [`app/vistas/chat.py`](../../app/vistas/chat.py): `_es_followup_interpretacion` + `_ultimo_resultado_interpretable` enrutan automáticamente preguntas como *"qué significan estos datos"* al análisis numérico real de la última gráfica o tabla en **Resultados**.
 
+- **Nuevas tools de archivos y reportes previos ([`src/skills/archivos_tools.py`](../../src/skills/archivos_tools.py)):**
+  - `consultar_documentos_adjuntos`: busca en `rag_dinamico` (PDF/Word/imágenes subidos en chat) con filtro de distancia L2 para contrastar cifras contra DuckDB dentro del mismo turno.
+  - `consultar_reportes_previos`: lista y lee en modo solo lectura dictámenes (`outputs/cases/`) y reportes (`outputs/reportes/`), bloqueando *path traversal* (`ErrorCode.SANDBOX_VIOLATION`).
+  - Registradas en `TOOLS` / `TOOL_MAP` de [`src/agent/graph.py`](../../src/agent/graph.py) (12 tools en total) y cubiertas por [`tests/test_archivos_tools.py`](../../tests/test_archivos_tools.py).
+
 ## 3. Re-indexación Local Requerida
 Cada vez que se modifiquen los `.md` en `data/politicas_internas/`, re-indexar ChromaDB con Ollama activo:
 

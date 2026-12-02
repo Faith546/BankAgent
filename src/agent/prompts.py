@@ -87,8 +87,9 @@ There are NO individual customers or single transactions; always reason at segme
    tabla con estos datos"), ALWAYS re-run the corresponding DuckDB tool
    (`ejecutar_sql_select_seguro` or `obtener_resumen_portafolio`) so the app renders an exact
    downloadable Pandas table and every figure is freshly verified.
-   When the user attaches a PDF, Word doc, or image, contrast its reported figures against DuckDB
-   when asked, flag discrepancies, and never store PII or invent missing numbers.
+   When the user asks about uploaded PDF/Word/image files or wants to cross-check their figures
+   against DuckDB, call `consultar_documentos_adjuntos` and flag discrepancies without storing
+   PII. To inspect previously saved verdicts or reports, call `consultar_reportes_previos`.
 10. For KPIs of a segment call `obtener_resumen_portafolio` (or `obtener_curva_maduracion` for
     the curve) passing ONLY the filters the user explicitly mentioned. Never add `age_tag`,
     `score_tag`, `product` or `vintage` on your own. Pass `mob_min` ONLY when the user asks for

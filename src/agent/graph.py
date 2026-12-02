@@ -28,6 +28,7 @@ from src.config import (
     OLLAMA_TOP_P,
     STATE_DIR,
 )
+from src.skills.archivos_tools import TOOLS_ARCHIVOS
 from src.skills.contracts import ErrorCode, fail, parse_response
 from src.skills.cubo_sql_tools import (
     ejecutar_sql_select_seguro,
@@ -37,6 +38,7 @@ from src.skills.cubo_sql_tools import (
 from src.skills.estadistica_tools import TOOLS_ESTADISTICA
 from src.skills.rag_tools import consultar_politica_riesgo
 from src.skills.report_tools import compilar_entregables_ejecutivos
+from src.skills.archivos_tools import TOOLS_ARCHIVOS
 from src.skills.viz_tools import generar_grafica_portafolio
 
 TOOLS = [
@@ -47,6 +49,7 @@ TOOLS = [
     generar_grafica_portafolio,
     compilar_entregables_ejecutivos,
     *TOOLS_ESTADISTICA,
+    *TOOLS_ARCHIVOS,
 ]
 
 # Guardrail 1: Lista blanca explícita de herramientas (nunca eval ni getattr)
