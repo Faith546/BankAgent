@@ -249,7 +249,7 @@ OLLAMA_VISION_MODEL = "qwen2.5vl:7b"
 OLLAMA_MODELOS: dict[str, str] = {
     "Rápido": "qwen3.5:4b",
     "Normal": "qwen3.5:9b",
-    "Potente": "gpt-oss:20b",
+    "Potente": "qwen3.8:27b",
 }
 
 # caracteres del historial del chat que le mandamos al modelo en cada pregunta

@@ -1,11 +1,12 @@
 # Tema corporativo Banamex — Streamlit 1.67+ Native Theming
 # Documentación: https://docs.streamlit.io/develop/concepts/configuration
+# Paleta: azul #003645, blanco #FFFFFF y rojo #FF0A3C
 
 [theme]
 base = "light"
-primaryColor = "#003B71"
-backgroundColor = "#F8FAFC"
-secondaryBackgroundColor = "#FFFFFF"
+primaryColor = "#FF0A3C"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F2F6F7"
 textColor = "#0F172A"
 borderColor = "#CBD5E1"
 showWidgetBorder = true
@@ -17,44 +18,22 @@ baseRadius = "0.5rem"
 buttonRadius = "0.5rem"
 metricValueFontSize = "1.65rem"
 metricValueFontWeight = 700
-dataframeHeaderBackgroundColor = "#EEF2F7"
-dataframeHeaderTextColor = "#0F172A"
+dataframeHeaderBackgroundColor = "#FF0A3C"
+dataframeHeaderTextColor = "#FFFFFF"
 dataframeBorderColor = "#CBD5E1"
-redColor = "#C8102E"
+redColor = "#FF0A3C"
 orangeColor = "#D97706"
 greenColor = "#0F766E"
-blueColor = "#003B71"
-chartCategoricalColors = ["#003B71", "#C8102E", "#0F766E", "#D97706", "#475569", "#2563EB"]
+blueColor = "#003645"
+chartCategoricalColors = ["#003645", "#FF0A3C", "#0F766E", "#D97706", "#475569", "#5B8A99"]
 
 [theme.sidebar]
-backgroundColor = "#002B54"
-secondaryBackgroundColor = "#0A3A66"
-textColor = "#F8FAFC"
-primaryColor = "#E11D48"
-borderColor = "#1E4E79"
+backgroundColor = "#003645"
+secondaryBackgroundColor = "#0A4A5C"
+textColor = "#FFFFFF"
+primaryColor = "#FF0A3C"
+borderColor = "#1A5566"
 showWidgetBorder = true
-
-[theme.dark]
-primaryColor = "#3B82F6"
-backgroundColor = "#0B1120"
-secondaryBackgroundColor = "#111827"
-textColor = "#F8FAFC"
-borderColor = "#334155"
-showWidgetBorder = true
-dataframeHeaderBackgroundColor = "#1E293B"
-dataframeHeaderTextColor = "#F8FAFC"
-dataframeBorderColor = "#334155"
-redColor = "#F43F5E"
-orangeColor = "#F59E0B"
-greenColor = "#14B8A6"
-blueColor = "#3B82F6"
-
-[theme.dark.sidebar]
-backgroundColor = "#060D1A"
-secondaryBackgroundColor = "#0F172A"
-textColor = "#F8FAFC"
-primaryColor = "#F43F5E"
-borderColor = "#1E293B"
 
 [client]
 toolbarMode = "minimal"
