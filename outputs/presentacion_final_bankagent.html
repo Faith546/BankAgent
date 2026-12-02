@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BankAgent — Presentación Final (Equipo 4 · Banamex)</title>
+  <style>
+    :root {
+      --bg-main: #043644;
+      --bg-footer: #022631;
+      --accent: #e40046;
+      --accent-soft: #f7a6be;
+      --card-bg: #074454;
+      --text-light: #ffffff;
+      --text-muted: #c8dde3;
+      --text-dark: #0f172a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #0a141a;
+      color: var(--text-light);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+      padding: 20px 16px 56px;
+    }
+
+    body.present-mode {
+      padding: 0;
+      gap: 0;
+      background: #000;
+      height: 100vh;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    body.present-mode .toolbar {
+      position: fixed;
+      bottom: 14px;
+      right: 18px;
+      width: auto;
+      z-index: 50;
+      opacity: 0.25;
+      transition: opacity 0.2s;
+    }
+
+    body.present-mode .toolbar:hover {
+      opacity: 1;
+    }
+
+    body.present-mode .slide {
+      display: none;
+    }
+
+    body.present-mode .slide.active {
+      display: flex;
+    }
+
+    .toolbar {
+      width: 1280px;
+      max-width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: #10242d;
+      border: 1px solid #1e4252;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    .toolbar-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .toolbar button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .toolbar button.secondary {
+      background: #184252;
+      color: #fff;
+    }
+
+    .toolbar button:hover {
+      filter: brightness(1.12);
+    }
+
+    .slide {
+      width: 1280px;
+      height: 720px;
+      background: var(--bg-main);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55);
+      flex-shrink: 0;
+    }
+
+    .slide-body {
+      padding: 44px 64px 20px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 14px;
+    }
+
+    .brand-tag {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: var(--text-light);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
+
+    .slide-num {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-left: 8px;
+      font-weight: 500;
+    }
+
+    h1 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 46px;
+      font-weight: 700;
+      line-height: 1.1;
+      margin-bottom: 12px;
+      color: var(--text-light);
+    }
+
+    .accent-rule {
+      width: 220px;
+      height: 7px;
+      background: var(--accent);
+      margin-bottom: 18px;
+    }
+
+    .subtitle {
+      font-size: 16px;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .subtitle strong {
+      color: #fff;
+    }
+
+    code {
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: 0.9em;
+      background: rgba(4, 54, 68, 0.14);
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+
+    .dark-code {
+      background: rgba(255, 255, 255, 0.13);
+      color: #fff;
+    }
+
+    /* Slide 1: Portada */
+    .cover-title {
+      font-size: 58px;
+      max-width: 760px;
+      margin-top: 22px;
+      margin-bottom: 18px;
+    }
+
+    .team-block {
+      margin-top: 26px;
+      z-index: 2;
+    }
+
+    .team-block h3 {
+      font-size: 22px;
+      margin-bottom: 16px;
+      color: #fff;
+    }
+
+    .team-table {
+      border-collapse: collapse;
+      font-size: 21px;
+      color: var(--text-muted);
+    }
+
+    .team-table td {
+      padding: 5px 14px 5px 0;
+    }
+
+    .team-table td.sep {
+      color: rgba(255, 255, 255, 0.4);
+      padding: 5px 14px;
+    }
+
+    .cover-art {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 540px;
+      height: 360px;
+      pointer-events: none;
+    }
+
+    /* Slide 2: Problema y Propuesta */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 44px;
+      align-items: center;
+      flex: 1;
+    }
+
+    .col-heading {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 28px;
+      margin-bottom: 18px;
+      color: #fff;
+    }
+
+    .big-bullets {
+      padding-left: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      font-size: 21px;
+      line-height: 1.42;
+      color: #edf5f7;
+    }
+
+    .flow-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .flow-pill {
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-size: 18px;
+      padding: 12px 26px;
+      border-radius: 4px;
+      text-align: center;
+      min-width: 240px;
+    }
+
+    .flow-pill.wide {
+      min-width: 390px;
+    }
+
+    .flow-arrow {
+      font-size: 24px;
+      color: #fff;
+      line-height: 1;
+      font-weight: 700;
+    }
+
+    /* Tablas Banamex */
+    table.banamex-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14.5px;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    table.banamex-table.compact {
+      font-size: 13.3px;
+    }
+
+    table.banamex-table th {
+      background: var(--accent);
+      color: #fff;
+      text-align: left;
+      padding: 10px 14px;
+      font-weight: 700;
+      border-right: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    table.banamex-table.compact th,
+    table.banamex-table.compact td {
+      padding: 6.5px 11px;
+    }
+
+    table.banamex-table td {
+      padding: 10px 14px;
+      color: var(--text-dark);
+      border-right: 1px solid rgba(4, 54, 68, 0.25);
+      vertical-align: top;
+      line-height: 1.35;
+    }
+
+    table.banamex-table tbody tr:nth-child(odd) {
+      background: #ffffff;
+    }
+
+    table.banamex-table tbody tr:nth-child(even) {
+      background: var(--accent-soft);
+    }
+
+    .rules-strip {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: auto;
+      padding-top: 14px;
+    }
+
+    .rule-pill {
+      background: var(--card-bg);
+      border-left: 5px solid var(--accent);
+      padding: 11px 16px;
+      font-size: 14.5px;
+      line-height: 1.38;
+      color: var(--text-light);
+    }
+
+    /* Slide 5: Arquitectura */
+    .arch-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Slide 6: Modelo y Orquestador */
+    .models-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+      margin-top: 8px;
+    }
+
+    .model-card {
+      background: var(--accent);
+      color: #fff;
+      padding: 16px 14px;
+      border-radius: 4px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .model-card .m-tier {
+      font-weight: 800;
+      font-size: 18px;
+    }
+
+    .model-card .m-name {
+      font-size: 16px;
+      opacity: 0.96;
+    }
+
+    .model-card .m-desc {
+      font-size: 14px;
+      opacity: 0.9;
+      margin-top: 2px;
+    }
+
+    .scale-line {
+      border-bottom: 2px solid rgba(255, 255, 255, 0.65);
+      margin: 18px 0 6px;
+      display: flex;
+      justify-content: flex-end;
+      font-size: 13.5px;
+      color: var(--text-muted);
+      padding-bottom: 4px;
+    }
+
+    .orch-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.65fr;
+      gap: 24px;
+      margin-top: 14px;
+      flex: 1;
+      align-items: start;
+    }
+
+    .white-box {
+      background: #ffffff;
+      color: var(--text-dark);
+      border: 4px solid var(--accent);
+      border-radius: 4px;
+      padding: 16px 20px;
+    }
+
+    .white-box h3 {
+      font-size: 17px;
+      color: var(--bg-main);
+      margin-bottom: 8px;
+    }
+
+    .white-box p {
+      font-size: 15px;
+      line-height: 1.4;
+    }
+
+    .white-box ul {
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      font-size: 15.5px;
+      line-height: 1.4;
+    }
+
+    /* Slide 7: Contratos, Guardrails y Evaluacion */
+    .cards-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 22px;
+      flex: 1;
+      margin-top: 4px;
+    }
+
+    .card {
+      background: #ffffff;
+      color: var(--text-dark);
+      border-top: 7px solid var(--accent);
+      border-radius: 4px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card h2 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 21px;
+      color: var(--bg-main);
+      border-bottom: 2px solid var(--accent-soft);
+      padding-bottom: 7px;
+    }
+
+    .card ul {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      font-size: 14.5px;
+      line-height: 1.4;
+    }
+
+    .metric-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .metric-box {
+      background: var(--bg-main);
+      color: #fff;
+      padding: 10px 6px;
+      border-radius: 4px;
+      text-align: center;
+    }
+
+    .metric-box .val {
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .metric-box .lbl {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .honest-note {
+      margin-top: auto;
+      background: #fff1f5;
+      border-left: 4px solid var(--accent);
+      padding: 9px 11px;
+      font-size: 13.5px;
+      line-height: 1.35;
+      color: var(--text-dark);
+    }
+
+    /* Slide 9 callout */
+    .star-callout {
+      margin-top: 10px;
+      background: var(--card-bg);
+      border-left: 5px solid var(--accent);
+      padding: 9px 14px;
+      font-size: 13.8px;
+      color: #fff;
+    }
+
+    /* Slide 10: Video Demo */
+    .demo-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px 24px;
+      margin-top: 12px;
+    }
+
+    .demo-item {
+      background: var(--card-bg);
+      border-left: 5px solid var(--accent);
+      padding: 12px 16px;
+      font-size: 15px;
+      line-height: 1.35;
+      color: var(--text-muted);
+    }
+
+    .demo-item strong {
+      color: #fff;
+    }
+
+    /* Slide 11: Cierre */
+    .closing-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 28px;
+      flex: 1;
+      margin-top: 6px;
+    }
+
+    .closing-box {
+      background: var(--card-bg);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-top: 6px solid var(--accent);
+      border-radius: 4px;
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .closing-box h2 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 24px;
+      color: #fff;
+    }
+
+    .closing-box ul {
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 16.5px;
+      line-height: 1.45;
+      color: var(--text-muted);
+    }
+
+    .closing-box strong {
+      color: #fff;
+    }
+
+    .thanks-bar {
+      margin-top: 14px;
+      text-align: center;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 22px;
+      color: #fff;
+    }
+
+    .footer {
+      height: 68px;
+      background: var(--bg-footer);
+      padding: 0 64px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 15px;
+      color: var(--text-muted);
+    }
+
+    .footer-right {
+      text-align: right;
+      line-height: 1.3;
+    }
+
+    @media print {
+      @page {
+        size: 1280px 720px;
+        margin: 0;
+      }
+      body {
+        background: none;
+        padding: 0;
+        gap: 0;
+      }
+      .toolbar {
+        display: none !important;
+      }
+      .slide {
+        display: flex !important;
+        box-shadow: none;
+        page-break-after: always;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <span id="counter"><strong>BankAgent · Presentación Final (11 slides · 16:9)</strong> — Usa ← / → en Modo Presentación</span>
+    <div class="toolbar-actions">
+      <button class="secondary" onclick="prevSlide()">← Anterior</button>
+      <button class="secondary" onclick="nextSlide()">Siguiente →</button>
+      <button class="secondary" onclick="togglePresent()">Modo Presentación</button>
+      <button onclick="window.print()">Exportar PDF</button>
+    </div>
+  </div>
+
+  <!-- SLIDE 1: PORTADA -->
+  <section class="slide active">
+    <div class="slide-body">
+      <div class="top-bar">
+        <div class="brand-tag">Tecnológico de Monterrey</div>
+        <div class="brand-tag"><span class="brand-dot"></span> Banamex</div>
+      </div>
+
+      <h1 class="cover-title">Asistente de análisis de tarjetas de crédito</h1>
+      <div class="accent-rule" style="width: 280px; height: 9px;"></div>
+
+      <div class="team-block">
+        <h3>Equipo 4 · Integrantes:</h3>
+        <table class="team-table">
+          <tr><td>Diego Flores Becerril</td><td class="sep">|</td><td>A01769546</td></tr>
+          <tr><td>José Ángel De La Cruz Alonso</td><td class="sep">|</td><td>A01772695</td></tr>
+          <tr><td>Fabrizio Alcides Barrios Blanco</td><td class="sep">|</td><td>A01784901</td></tr>
+        </table>
+      </div>
+
+      <svg class="cover-art" viewBox="0 0 540 360" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <polygon points="0,175 75,240 150,155 225,265 295,245 370,80 440,260 515,40 540,120 540,360 0,360" fill="#182a3b" opacity="0.88" />
+        <polyline points="0,175 75,240 150,155 225,265 295,245 370,80 440,260 515,40 540,120" stroke="#e40046" stroke-width="6" stroke-linejoin="round" />
+      </svg>
+    </div>
+    <div class="footer">
+      <div>Inteligencia artificial avanzada<br />para la ciencia de datos</div>
+      <div class="footer-right">Instituto Tecnológico y de Estudios Superiores de Monterrey<br />Campus Santa Fe</div>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: PROBLEMA Y PROPUESTA -->
+  <section class="slide">
+    <div class="slide-body">
+      <div class="top-bar">
+        <div>
+          <h1>Problema y propuesta</h1>
+          <div class="accent-rule"></div>
+        </div>
+        <div class="brand-tag"><span class="brand-dot"></span> Banamex <span class="slide-num">2 / 11</span></div>
+      </div>
+
+      <div class="two-col">
+        <div>
+          <div class="col-heading">Problema</div>
+          <ul class="big-bullets">
+            <li>Miles de combinaciones de canal, producto, edad y score (64,245 cohortes) difíciles de auditar a mano.</li>
+            <li>Cosechas de distinta edad que no se pueden comparar directo sin sesgar el riesgo.</li>
+            <li>Un chatbot común inventa cifras y expone datos confidenciales del banco en internet.</li>
+          </ul>
+        </div>
+        <div>
+          <div class="col-heading" style="text-align:center;">Propuesta</div>
+          <div class="flow-stack">
+            <div class="flow-pill">Alerta automática</div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-pill">Pregunta en el chat</div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-pill wide">Cifras verificadas en DuckDB (local)</div>
+            <div class="flow-arrow">↓</div>
+            <div class="flow-pill wide">Dictamen aprobado por el analista (HITL)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <div>Inteligencia artificial avanzada<br />para la ciencia de datos</div>
+      <div class="footer-right">Instituto Tecnológico y de Estudios Superiores de Monterrey<br />Campus Santa Fe</div>
+    </div>
+  </section>
+
+  <!-- SLIDE 3: LO QUE RECIBIMOS -->
+  <section class="slide">
+    <div class="slide-body">
+      <div class="top-bar">
+        <div>
+          <h1>Lo que recibimos</h1>
+          <div class="accent-rule"></div>
+        </div>
+        <div class="brand-tag"><span class="brand-dot"></span> Banamex <span class="slide-num">3 / 11</span></div>
+      </div>
+
+      <p class="subtitle">
+        <strong>Base sintética oficial (sin PII):</strong> 1,089,833 filas · 64,245 cohortes · 22 variables ·
+        <code class="dark-code">VINTAGE 202401–202609</code> · <code class="dark-code">MOB 0–32</code>
+      </p>
+
+      <table class="banamex-table">
+        <thead>
+          <tr>
+            <th style="width: 19%;">Grupo</th>
+            <th style="width: 39%;">Variables oficiales</th>
+            <th style="width: 42%;">Qué miden y regla crítica</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Segmentación (8)</strong></td>
+            <td><code>VINTAGE</code>, <code>MOB</code>, <code>PRODUCT</code>, <code>CHANNEL</code>, <code>AGE_TAG</code>, <code>SCORE_TAG</code>, <code>STRATEGY</code>, <code>STRATEGY_SEGMENT</code></td>
+            <td>Identifican cada cohorte (cuándo, canal, tarjeta, edad, score y estrategia). Nunca se mezclan escalas de score (<em>Recalibration</em> vs. <em>DARIA</em>).</td>
+          </tr>
+          <tr>
+            <td><strong>Volumen inicial (2)</strong></td>
+            <td><code>ACCOUNTS</code>, <code>CREDITLINESAMTS</code></td>
+            <td>Tarjetas abiertas y líneas iniciales otorgadas. <strong>Solo se consultan en <code>MOB = 0</code></strong> (no se suman entre meses).</td>
+          </tr>
+          <tr>
+            <td><strong>Saldo y riesgo (7)</strong></td>
+            <td><code>ENRACCTS</code>, <code>ENRAMTS</code>, <code>OVER30ACCTS</code>, <code>OVER30AMTS</code>, <code>GCLAMTS</code>, <code>RECOVERYAMTS</code>, <code>NCLAMTS</code></td>
+            <td>Saldo vigente, morosidad &gt;30 días, pérdida bruta, recuperación y pérdida neta (<code>NCL = GCL − RECOVERY</code>).</td>
+          </tr>
+          <tr>
+            <td><strong>Ingresos y gastos (5)</strong></td>
+            <td><code>REVENUE</code>, <code>EXPENSES_ACQ</code>, <code>EXPENSES_ECM_VAR</code>, <code>EXPENSES_ECM_FIX</code>, <code>EXPENSES_TOTAL</code></td>
+            <td>Intereses/comisiones y costos totales. <code>EXPENSES_ACQ</code> solo ocurre en <code>MOB = 0</code>; <code>TOTAL = ACQ + ECM_VAR + ECM_FIX</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="rules-strip">
+        <div class="rule-pill">
+          <strong>Tasas ponderadas (cero promedios simples):</strong> toda tasa se calcula como razón de sumas
+          (<code class="dark-code">SUM(NCLAMTS) / SUM(ENRAMTS)</code>), nunca <code class="dark-code">AVG(ratio)</code>.
+        </div>
+        <div class="rule-pill">
+          <strong>Comparación justa entre cosechas:</strong> al comparar periodos (ej. 2024 vs. 2025), siempre se corta a
+          <strong>igualdad de madurez (<code class="dark-code">mob_comparable</code>)</strong>.
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <div>Inteligencia artificial avanzada<br />para la ciencia de datos</div>
+      <div class="footer-right">Instituto Tecnológico y de Estudios Superiores de Monterrey<br />Campus Santa Fe</div>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: REQUERIMIENTOS -->
+  <section class="slide">
+    <div class="slide-body">
+      <div class="top-bar">
+        <div>
+          <h1>Requerimientos</h1>
+          <div class="accent-rule"></div>
+        </div>
+        <div class="brand-tag"><span class="brand-dot"></span> Banamex <span class="slide-num">4 / 11</span></div>
+      </div>
+
+      <div style="margin-top: 18px;">
+        <table class="banamex-table" style="font-size: 16.5px;">
+          <thead>
+            <tr>
+              <th style="width: 24%;">Componente</th>
+              <th style="width: 38%;">Mínimo (Laptop local)</th>
+              <th style="width: 38%;">Recomendado (Servidor interno GPU)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Sistema Operativo</strong></td><td>Windows 10/11 (64 bits) o Linux</td><td>Linux en servidor dedicado</td></tr>
+            <tr><td><strong>Python / Entorno</strong></td><td>Python 3.11 – 3.12 + <code>uv</code> + Ollama</td><td>Python 3.11 – 3.12 + <code>uv</code> + Ollama</td></tr>
+            <tr><td><strong>Memoria RAM</strong></td><td>16 GB de RAM</td><td>64 GB de RAM</td></tr>
+            <tr><td><strong>GPU (VRAM)</strong></td><td>NVIDIA RTX 4070 (8 GB VRAM)</td><td>NVIDIA RTX 5090 (32 GB VRAM)</td></tr>
+            <tr><td><strong>Modelo LLM</strong></td><td><code>qwen3.5:9b</code> (ctx 8,192 – 16,384)</td><td><code>qwen3.5:27b</code> (ctx 16,384+)</td></tr>
+            <tr><td><strong>Almacenamiento</strong></td><td>15 GB disponibles</td><td>40 GB disponibles</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="footer">
+      <div>Inteligencia artificial avanzada<br />para la ciencia de datos</div>
+      <div class="footer-right">Instituto Tecnológico y de Estudios Superiores de Monterrey<br />Campus Santa Fe</div>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: ARQUITECTURA -->
+  <section class="slide">
+    <div class="slide-body">
+      <div class="top-bar">
+        <div>
+          <h1>Arquitectura</h1>
+          <div class="accent-rule"></div>
+        </div>
+        <div class="brand-tag"><span class="brand-dot"></span> Banamex <span class="slide-num">5 / 11</span></div>
+      </div>
+
+      <div class="arch-wrap">
+        <svg viewBox="0 0 1150 430" width="1150" height="430" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#ffffff" />
+            </marker>
+          </defs>
+
+          <!-- Retry dotted line -->
+          <path d="M 780 155 L 780 95 L 545 95 L 545 150" stroke="#ffffff" stroke-width="2.5" stroke-dasharray="5,5" fill="none" marker-end="url(#arr)" />
+          <text x="662" y="83" fill="#ffffff" font-size="14" text-anchor="middle">si hay una cifra inventada o falta abstención, reintenta</text>
+
+          <!-- Box 1: Pregunta -->
+          <rect x="10" y="155" width="170" height="84" rx="4" fill="#e40046" />
+          <text x="95" y="185" fill="#fff" font-size="16" font-weight="700" text-anchor="middle">1. Pregunta</text>
+          <text x="95" y="206" fill="#fff" font-size="13.5" text-anchor="middle">el analista escribe o</text>
+          <text x="95" y="224" fill="#fff" font-size="13.5" text-anchor="middle">sube un archivo</text>
+          <line x1="180" y1="197" x2="232" y2="197" stroke="#fff" stroke-width="3" marker-end="url(#arr)" />
+
+          <!-- Box 2: Router -->
+          <rect x="238" y="155" width="170" height="84" rx="4" fill="#e40046" />
+          <text x="323" y="188" fill="#fff" font-size="16" font-weight="700" text-anchor="middle">2. Router</text>
+          <text x="323" y="211" fill="#fff" font-size="13.5" text-anchor="middle">entiende qué quiere</text>
+          <line x1="408" y1="197" x2="458" y2="197" stroke="#fff" stroke-width="3" marker-end="url(#arr)" />
+
+          <!-- Router direct branch -->
+          <line x1="323" y1="239" x2="323" y2="294" stroke="#fff" stroke-width="3" marker-end="url(#arr)" />
+          <rect x="255" y="300" width="136" height="104" rx="14" fill="#074454" stroke="#e40046" stroke-width="3" />
+          <text x="323" y="328" fill="#fff" font-size="13" text-anchor="middle">Si solo platica o</text>
+          <text x="323" y="346" fill="#fff" font-size="13" text-anchor="middle">pide una gráfica</text>
+          <text x="323" y="364" fill="#fff" font-size="13" text-anchor="middle">o reporte, responde</text>
+          <text x="323" y="382" fill="#fff" font-size="13" text-anchor="middle">directo sin agente</text>
+
+          <!-- Box 3: Agente -->
+          <rect x="464" y="155" width="175" height="84" rx="4" fill="#e40046" />
+          <text x="551" y="185" fill="#fff" font-size="16" font-weight="700" text-anchor="middle">3. Agente</text>
+          <text x="551" y="206" fill="#fff" font-size="13.5" text-anchor="middle">LangGraph + Ollama</text>
+          <text x="551" y="224" fill="#fff" font-size="13.5" text-anchor="middle">busca los datos</text>
+          <line x1="639" y1="197" x2="690" y2="197" stroke="#fff" stroke-width="3" marker-end="url(#arr)" />
+
+          <!-- DuckDB & ChromaDB cylinders -->
+          <line x1="510" y1="239" x2="510" y2="300" stroke="#fff" stroke-width="3" marker-end="url(#arr)" />
+          <rect x="445" y="308" width="128" height="86" rx="18" fill="#074454" stroke="#e40046" stroke-width="3" />
+          <ellipse cx="509" cy="316" rx="64" ry="12" fill="#043644" stroke="#e40046" stroke-width="3" />
+          <text x="509" y="352" fill="#fff" font-size="14.5" font-weight="700" text-anchor="middle">DuckDB</text>
+          <text x="509" y="372" fill="#c8dde3" font-size="13" text-anchor="middle">cifras del cubo</text>
+
+          <line x1="600" y1="239" x2="600" y2="300" stroke="#fff" stroke-width="3" marker-end="url(#arr)" />
+          <rect x="586" y="308" width="128" height="86" rx="18" fill="#074454" stroke="#e40046" stroke-width="3" />
+          <ellipse cx="650" cy="316" rx="64" ry="12" fill="#043644" stroke="#e40046" stroke-width="3" />
+          <text x="650" y="352" fill="#fff" font-size="14.5" font-weight="700" text-anchor="middle">ChromaDB</text>
+          <text x="650" y="370" fill="#c8dde3" font-size="13" text-anchor="middle">políticas y</text>
+          <text x="650" y="386" fill="#c8dde3" font-size="13" text-anchor="middle">archivos</text>
+
+          <!-- Box 4: Guardrails -->
+          <rect x="696" y="155" width="175" height="84" rx="4" fill="#e40046" />
+          <text x="783" y="185" fill="#fff" font-size="16" font-weight="700" text-anchor="middle">4. Guardrails</text>
+          <text x="783" y="206" fill="#fff" font-size="13.5" text-anchor="middle">validan cifras y</text>
+          <text x="783" y="224" fill="#fff" font-size="13.5" text-anchor="middle">abstención</text>
+          <line x1="871" y1="197" x2="928" y2="197" stroke="#fff" stroke-width="3" marker-end="url(#arr)" />
+
+          <!-- Box 5: Analista HITL -->
+          <rect x="934" y="155" width="180" height="84" rx="4" fill="#e40046" />
+          <text x="1024" y="185" fill="#fff" font-size="16" font-weight="700" text-anchor="middle">5. Analista (HITL)</text>
+          <text x="1024" y="206" fill="#fff" font-size="13.5" text-anchor="middle">revisa, edita y</text>
+          <text x="1024" y="224" fill="#fff" font-size="13.5" text-anchor="middle">aprueba</text>
+
+          <!-- Feedback up -->
+          <line x1="1024" y1="155" x2="1024" y2="112" stroke="#fff" stroke-width="3" marker-end="url(#arr)" />
+          <text x="1024" y="143" fill="#c8dde3" font-size="12" text-anchor="middle">pulgares y descargas</text>
+          <rect x="954" y="12" width="140" height="94" rx="14" fill="#074454" stroke="#e40046" stroke-width="3" />
+          <text x="1024" y="40" fill="#fff" font-size="13" text-anchor="middle">Aprende el estilo</text>
+          <text x="1024" y="58" fill="#fff" font-size="13" text-anchor="middle">de respuesta que</text>
+          <text x="1024" y="76" fill="#fff" font-size="13" text-anchor="middle">prefiere el usuario</text>
+          <text x="1024" y="94" fill="#c8dde3" font-size="11.5" text-anchor="middle">(Gradient Bandit)</text>
+
+          <!-- Box 6: Entrega -->
+          <line x1="1024" y1="239" x2="1024" y2="304" stroke="#fff" stroke-width="3" marker-end="url(#arr)" />
+          <rect x="934" y="310" width="180" height="84" rx="4" fill="#e40046" />
+          <text x="1024" y="340" fill="#fff" font-size="16" font-weight="700" text-anchor="middle">6. Entrega</text>
+          <text x="1024" y="361" fill="#fff" font-size="13.5" text-anchor="middle">Word · PPTX · PDF ·</text>
+          <text x="1024" y="379" fill="#fff" font-size="13.5" text-anchor="middle">CSV y registro en Git</text>
+        </svg>
+      </div>
+    </div>
+    <div class="footer">
+      <div>Inteligencia artificial avanzada<br />para la ciencia de datos</div>
+      <div class="footer-right">Instituto Tecnológico y de Estudios Superiores de Monterrey<br />Campus Santa Fe</div>
+    </div>
+  </section>
+
+  <!-- SLIDE 6: MODELO Y ORQUESTADOR -->
+  <section class="slide">
+    <div class="slide-body">
+      <div class="top-bar">
+        <div>
+          <h1>Modelo y orquestador</h1>
+          <div class="accent-rule"></div>
+        </div>
+        <div class="brand-tag"><span class="brand-dot"></span> Banamex <span class="slide-num">6 / 11</span></div>
+      </div>
+
+      <div class="models-4">
+        <div class="model-card">
+          <div class="m-tier">Rápido</div>
+          <div class="m-name">qwen3.5 · 4B</div>
+          <div class="m-desc">Respuesta al instante</div>
+        </div>
+        <div class="model-card">
+          <div class="m-tier">Normal</div>
+          <div class="m-name">qwen3.5 · 9B</div>
+          <div class="m-desc">El de todos los días</div>
+        </div>
+        <div class="model-card">
+          <div class="m-tier">Potente</div>
+          <div class="m-name">gpt-oss · 20B</div>
+          <div class="m-desc">Preguntas difíciles</div>
+        </div>
+        <div class="model-card">
+          <div class="m-tier">Extreme (GPU)</div>
+          <div class="m-name">qwen3.5 · 27B</div>
+          <div class="m-desc">Máxima precisión (9/10)</div>
+        </div>
+      </div>
+
+      <div class="scale-line">Más preciso →</div>
+
+      <div class="orch-grid">
+        <div style="display:flex; flex-direction:column; gap:16px;">
+          <div class="white-box">
+            <h3>Visión · qwen2.5vl 7B</h3>
+            <p>Lee imágenes y páginas escaneadas de PDF localmente vía Ollama.</p>
+          </div>
+          <div class="white-box">
+            <h3>Búsqueda · nomic-embed-text</h3>
+            <p>Genera embeddings locales para políticas internas y documentos del chat.</p>
+          </div>
+        </div>
+
+        <div class="white-box" style="padding: 20px 26px;">
+          <h3>Orquestador · LangGraph (StateGraph + SqliteSaver)</h3>
+          <ul>
+            <li>Decide qué herramienta invocar paso a paso, con un tope estricto de 8 vueltas.</li>
+            <li>Opera con <code>temperature=0.0</code>, <code>reasoning=False</code> y tools deterministas (siempre las mismas cifras desde DuckDB).</li>
+            <li>Verifica cada cifra y la política de abstención antes de entregar la respuesta.</li>
+            <li>Pausa el estado en <code>checkpoints.db</code> para revisión <strong>Human-in-the-Loop</strong>.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <div>Inteligencia artificial avanzada<br />para la ciencia de datos</div>
+      <div class="footer-right">Instituto Tecnológico y de Estudios Superiores de Monterrey<br />Campus Santa Fe</div>
+    </div>
+  </section>
+
+  <!-- SLIDE 7: CONTRATOS, GUARDRAILS Y EVALUACION -->
+  <section class="slide">
+    <div class="slide-body">
+      <div class="top-bar">
+        <div>
+          <h1>Contratos, Guardrails y Evaluación</h1>
+          <div class="accent-rule"></div>
+        </div>
+        <div class="brand-tag"><span class="brand-dot"></span> Banamex <span class="slide-num">7 / 11</span></div>
+      </div>
+
+      <div class="cards-3">
+        <div class="card">
+          <h2>1. Contratos Estandarizados</h2>
+          <ul>
+            <li><strong>Contrato único de tools:</strong> esquemas <code>Pydantic</code> + sobre fijo <code>{"status", "data", "error"}</code> (<code>ok / empty / error</code>).</li>
+            <li><strong>Errores como datos:</strong> si un filtro falla, devuelve <code>disponibles</code> para que el agente se autocorrija sin crashear.</li>
+            <li><strong>Prompt Contracts (HITL):</strong> generador de perfiles especializados (ej. <em>Cobranza</em>, <em>Presentador</em>) con reglas de seguridad inmutables y aprobación humana.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h2>2. Sandbox y 5 Guardrails</h2>
+          <ul>
+            <li><strong>100% local (Ollama):</strong> cero salida a internet; <strong>DuckDB en <code>read_only=True</code></strong> (bloqueo de DDL/DML).</li>
+            <li><strong>Control del grafo:</strong> lista blanca de 10 tools (<code>TOOL_MAP</code>), tope de 8 vueltas y antirrepetición.</li>
+            <li><strong>Anti-alucinación y abstención:</strong> valida cifras con escalas (<code>K/M/B</code>, <code>%</code>, negativos) contra DuckDB y exige abstención ante <strong>0 filas, PII o temas fuera de banca</strong>.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h2>3. Evaluación y Alcance</h2>
+          <div class="metric-row">
+            <div class="metric-box">
+              <div class="val">9 / 10</div>
+              <div class="lbl">27B en GPU<br />(9B: 7/10)</div>
+            </div>
+            <div class="metric-box">
+              <div class="val">10 + 5</div>
+              <div class="lbl">Golden +<br />Adversariales</div>
+            </div>
+            <div class="metric-box">
+              <div class="val">108</div>
+              <div class="lbl">Tests CI<br />(pytest + ruff)</div>
+            </div>
+          </div>
+          <div class="honest-note">
+            <strong>Limitación asumida:</strong> el guardrail garantiza contención numérica y abstención, no perfección narrativa; por eso <strong>todo dictamen exige revisión humana (HITL)</strong>.
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <div>Inteligencia artificial avanzada<br />para la ciencia de datos</div>
+      <div class="footer-right">Instituto Tecnológico y de Estudios Superiores de Monterrey<br />Campus Santa Fe</div>
+    </div>
+  </section>
+
+  <!-- SLIDE 8: SKILLS -->
+  <section class="slide">
+    <div class="slide-body">
+      <div class="top-bar">
+        <div>
+          <h1>Skills</h1>
+          <div class="accent-rule"></div>
+        </div>
+        <div class="brand-tag"><span class="brand-dot"></span> Banamex <span class="slide-num">8 / 11</span></div>
+      </div>
+
+      <div style="margin-top: 14px;">
+        <table class="banamex-table" style="font-size: 16px;">
+          <thead>
+            <tr>
+              <th style="width: 24%;">Skill</th>
+              <th style="width: 44%;">Descripción</th>
+              <th style="width: 32%;">Ejemplo</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Interpretación y RAG</strong></td>
+              <td>Lee PDF, Word e imágenes, entiende la intención del usuario y rechaza lo que no es de banca.</td>
+              <td>Subes un PDF de política y preguntas sus límites desde cualquier chat.</td>
+            </tr>
+            <tr>
+              <td><strong>Memoria y aprendizaje</strong></td>
+              <td>Guarda chats independientes, comprime historial largo y aprende el estilo preferido (<em>Gradient Bandit</em>).</td>
+              <td>Si prefieres tablas, empieza a entregar respuestas en formato tabla.</td>
+            </tr>
+            <tr>
+              <td><strong>Tablas deterministas</strong></td>
+              <td>Construye <code>DataFrames</code> de Pandas directo desde los resultados de DuckDB con exportación a CSV.</td>
+              <td>“Dame una tabla de pérdida neta por canal” → tabla descargable.</td>
+            </tr>
+            <tr>
+              <td><strong>Auditoría (Git)</strong></td>
+              <td>Registra en Git lo que propuso la IA y lo que aprobó el analista (<em>Audit-as-Code</em>).</td>
+              <td>Se revisa con <code>git diff</code> qué cambió el analista en el dictamen.</td>
+            </tr>
+            <tr>
+              <td><strong>Contratos de agente</strong></td>
+              <td>Crea perfiles especializados validados contra el diccionario oficial, aprobados por un humano.</td>
+              <td>Un perfil enfocado solo en presentaciones para <em>Top Management</em>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="footer">
+      <div>Inteligencia artificial avanzada<br />para la ciencia de datos</div>
+      <div class="footer-right">Instituto Tecnológico y de Estudios Superiores de Monterrey<br />Campus Santa Fe</div>
+    </div>
+  </section>
+
+  <!-- SLIDE 9: HERRAMIENTAS -->
+  <section class="slide">
+    <div class="slide-body">
+      <div class="top-bar">
+        <div>
+          <h1>Herramientas (10 tools del agente)</h1>
+          <div class="accent-rule"></div>
+        </div>
+        <div class="brand-tag"><span class="brand-dot"></span> Banamex <span class="slide-num">9 / 11</span></div>
+      </div>
+
+      <table class="banamex-table compact">
+        <thead>
+          <tr>
+            <th style="width: 22%;">Herramienta</th>
+            <th style="width: 41%;">Descripción</th>
+            <th style="width: 37%;">Ejemplo</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Resumen del portafolio</strong></td><td>Calcula KPIs principales de un segmento (cuentas, NCL, Over30, ROA)</td><td>“¿Cuánto se perdió en el canal Internet?”</td></tr>
+          <tr><td><strong>Curva de maduración</strong></td><td>Muestra cómo crecen la pérdida y el atraso mes a mes (MOB 0..32)</td><td>“¿Cómo evoluciona el atraso de Oro?”</td></tr>
+          <tr><td><strong>Consulta SQL segura</strong></td><td>Responde preguntas abiertas en DuckDB en modo solo lectura</td><td>“¿Cuál es el canal con más cuentas?”</td></tr>
+          <tr><td><strong>Perfil estadístico</strong></td><td>Promedio, mediana, percentiles y dispersión entre cosechas</td><td>“¿Qué tan estable es Aeropuerto en 2024?”</td></tr>
+          <tr><td><strong>Comparar periodos</strong></td><td>Compara dos años a la misma madurez e indica tendencia</td><td>“¿La pérdida de 2025 es peor que 2024?”</td></tr>
+          <tr><td><strong>Descomponer variación</strong></td><td>Separa el cambio en efecto mezcla, efecto tasa e interacción</td><td>“¿Por qué subió la pérdida? Por canal”</td></tr>
+          <tr><td><strong>Payback</strong></td><td>Calcula en qué MOB se recupera el gasto de adquisición</td><td>“¿Cuándo recupera Aeropuerto su costo?”</td></tr>
+          <tr><td><strong>Políticas de riesgo</strong></td><td>Busca reglas y umbrales en los manuales en ChromaDB (con cita)</td><td>“¿Cuál es el límite de pérdida permitido?”</td></tr>
+          <tr><td><strong>Gráficas financieras</strong></td><td>Genera cualquiera de las 6 gráficas Plotly con paleta Banamex</td><td>“Muéstrame la curva de maduración de TMK”</td></tr>
+          <tr><td><strong>Reportes ejecutivos</strong></td><td>Compila entregable en Word, PPTX (16:9) y PDF con plantillas</td><td>“Hazme un reporte del canal Branch”</td></tr>
+        </tbody>
+      </table>
+
+      <div class="star-callout">
+        <strong>Por qué importan las herramientas deterministas:</strong> comparando 2024 vs. 2025 todo junto parecía que la pérdida bajaba 3 pp; al comparar a <strong>igual madurez (MOB 9)</strong>, en realidad sube de <strong>3.14% a 3.25%</strong>.
+      </div>
+    </div>
+    <div class="footer">
+      <div>Inteligencia artificial avanzada<br />para la ciencia de datos</div>
+      <div class="footer-right">Instituto Tecnológico y de Estudios Superiores de Monterrey<br />Campus Santa Fe</div>
+    </div>
+  </section>
+
+  <!-- SLIDE 10: VIDEO DEMO -->
+  <section class="slide">
+    <div class="slide-body">
+      <div class="top-bar">
+        <div>
+          <h1>Video demo</h1>
+          <div class="accent-rule"></div>
+        </div>
+        <div class="brand-tag"><span class="brand-dot"></span> Banamex <span class="slide-num">10 / 11</span></div>
+      </div>
+
+      <p class="subtitle"><strong>Recorrido en vivo (~4:30 min):</strong> qué hace BankAgent que ningún chatbot genérico puede garantizar.</p>
+
+      <div class="demo-grid">
+        <div class="demo-item"><strong>1. Consola y alertas automáticas:</strong> detección inmediata de segmentos fuera de apetito (TMK &lt; 130).</div>
+        <div class="demo-item"><strong>2. Gráficas analizadas por datos:</strong> Curva S y Heatmap interpretados desde sus cifras, no desde captura.</div>
+        <div class="demo-item"><strong>3. Caso estrella (2024 vs. 2025):</strong> comparación a igual madurez (3.14% vs. 3.25%) + descomposición mezcla/tasa.</div>
+        <div class="demo-item"><strong>4. Auditoría SQL y tablas CSV:</strong> cada cifra respaldada por su consulta SQL y DataFrame descargable.</div>
+        <div class="demo-item"><strong>5. Pruebas adversariales:</strong> rechazo de PII (RFC de cliente) y abstención ante productos inexistentes.</div>
+        <div class="demo-item"><strong>6. RAG entre chats:</strong> subida de PDF (piloto Halcón) consultable desde conversaciones nuevas.</div>
+        <div class="demo-item"><strong>7. Aprendizaje de estilo:</strong> adaptación con retroalimentación del analista en barra lateral.</div>
+        <div class="demo-item"><strong>8. Dictamen HITL + Audit-as-Code:</strong> edición humana, <code>git diff</code> y descarga de Word / PPTX / PDF.</div>
+      </div>
+    </div>
+    <div class="footer">
+      <div>Inteligencia artificial avanzada<br />para la ciencia de datos</div>
+      <div class="footer-right">Instituto Tecnológico y de Estudios Superiores de Monterrey<br />Campus Santa Fe</div>
+    </div>
+  </section>
+
+  <!-- SLIDE 11: CIERRE Y SIGUIENTES PASOS -->
+  <section class="slide">
+    <div class="slide-body">
+      <div class="top-bar">
+        <div>
+          <h1>Cierre y siguientes pasos</h1>
+          <div class="accent-rule"></div>
+        </div>
+        <div class="brand-tag"><span class="brand-dot"></span> Banamex <span class="slide-num">11 / 11</span></div>
+      </div>
+
+      <div class="closing-grid">
+        <div class="closing-box">
+          <h2>Qué demostramos hoy</h2>
+          <ul>
+            <li><strong>Privacidad total:</strong> inferencia, SQL y RAG corriendo 100% en local o servidor interno con GPU.</li>
+            <li><strong>Rigor financiero:</strong> cero cálculos mentales del LLM, comparación a igual madurez y trazabilidad en SQL + Git.</li>
+            <li><strong>Gobernanza real:</strong> 5 guardrails, contratos estandarizados y aprobación <strong>Human-in-the-Loop</strong> antes de cada entregable.</li>
+          </ul>
+        </div>
+
+        <div class="closing-box">
+          <h2>Siguientes pasos</h2>
+          <ul>
+            <li><strong>Modelos predictivos:</strong> proyectar curvas de pérdida y <em>payback</em> para cosechas recientes.</li>
+            <li><strong>Despliegue sandbox en Docker:</strong> empaquetado listo para servidor interno del banco.</li>
+            <li><strong>Piloto con analistas reales:</strong> calibrar perfiles de agente y evaluar utilidad en comité.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="thanks-bar">Gracias · ¿Preguntas?</div>
+    </div>
+    <div class="footer">
+      <div>Inteligencia artificial avanzada<br />para la ciencia de datos</div>
+      <div class="footer-right">Instituto Tecnológico y de Estudios Superiores de Monterrey<br />Campus Santa Fe</div>
+    </div>
+  </section>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    let current = 0;
+
+    function showSlide(index) {
+      current = Math.max(0, Math.min(slides.length - 1, index));
+      slides.forEach((s, i) => s.classList.toggle("active", i === current));
+      const counter = document.getElementById("counter");
+      if (document.body.classList.contains("present-mode")) {
+        counter.innerHTML = `<strong>Slide ${current + 1} / ${slides.length}</strong>`;
+      } else {
+        counter.innerHTML = "<strong>BankAgent · Presentación Final (11 slides · 16:9)</strong> — Usa ← / → en Modo Presentación";
+      }
+    }
+
+    function nextSlide() {
+      if (!document.body.classList.contains("present-mode")) togglePresent();
+      showSlide(current + 1);
+    }
+
+    function prevSlide() {
+      if (!document.body.classList.contains("present-mode")) togglePresent();
+      showSlide(current - 1);
+    }
+
+    function togglePresent() {
+      document.body.classList.toggle("present-mode");
+      showSlide(current);
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (!document.body.classList.contains("present-mode")) return;
+      if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); showSlide(current + 1); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); showSlide(current - 1); }
+      if (e.key === "Escape") { togglePresent(); }
+    });
+  </script>
+</body>
+</html>

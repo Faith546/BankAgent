@@ -38,6 +38,12 @@ from src.skills.recuerdame import aprendizaje
 from src.skills.recuerdame import chats as memoria
 from src.skills.report_tools import generar_reporte_chat as generar_reporte
 from src.skills.report_tools import grafica_chat
+from src.skills.table_tools import (
+    dataframe_to_payload,
+    extraer_tablas_desde_tools,
+    markdown_to_dataframe,
+    solicita_tabla,
+)
 from src.skills.viz_tools import graficas_del_agente
 
 # lo que se muestra al elegir modelo, de menor a mayor capacidad
@@ -115,11 +121,38 @@ try {
 } catch (e) {}
 """
 
-# sin uso por ahora, las sugerencias se quitaron del chat y pueden volver mas adelante
-QUICK_PROMPTS: list[str] = [
-    "¿Qué canal tiene peor pérdida neta en MOB >= 6?",
-    "Compara Aeropuerto vs Branch en MOB >= 6",
-    "¿Cuál es la política de recuperación de cobranza?",
+# Sugerencias clicables al abrir un chat vacío (cubren cubo, tablas, gráficas y RAG)
+QUICK_PROMPTS: list[tuple[str, str, str]] = [
+    (
+        ":material/table_chart:",
+        "Tabla por canal",
+        "Dame una tabla con la pérdida neta (NCL/ENR) por canal en MOB >= 6",
+    ),
+    (
+        ":material/compare_arrows:",
+        "Cosechas 2024 vs 2025",
+        "Compara la pérdida neta de todo el portafolio, cosechas 2024 contra 2025",
+    ),
+    (
+        ":material/policy:",
+        "Políticas de riesgo (RAG)",
+        "¿Cuáles son los límites de pérdida neta, morosidad Over30 y recuperación en el manual?",
+    ),
+    (
+        ":material/description:",
+        "Documentos cargados (RAG)",
+        "Resume los puntos principales de las políticas y documentos cargados en la base",
+    ),
+    (
+        ":material/bar_chart:",
+        "Gráfica comparativa",
+        "Muéstrame una gráfica comparando Aeropuerto vs Branch en MOB >= 6",
+    ),
+    (
+        ":material/article:",
+        "Reporte ejecutivo",
+        "Genera un reporte ejecutivo del canal Branch en cohortes maduras",
+    ),
 ]
 
 
@@ -229,12 +262,16 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
     accion = aprendizaje.elegir_accion(tipo) if tipo == "agente" else None
     # Si el usuario pidio un estilo explicito lo aplicamos tambien en documentos y graficas
     # y esa respuesta no cuenta para aprender porque no la escogio la politica
-    forzado = (
-        tipo in ("agente", "documento", "grafica_panel")
-        and intencion.opinion in aprendizaje.pedido_a_estilo
+    pidio_tabla_explicita = solicita_tabla(user_q)
+    forzado = tipo in ("agente", "documento", "grafica_panel") and (
+        intencion.opinion in aprendizaje.pedido_a_estilo or pidio_tabla_explicita
     )
     if forzado:
-        accion = aprendizaje.pedido_a_estilo[intencion.opinion]
+        accion = (
+            "con_tabla"
+            if pidio_tabla_explicita
+            else aprendizaje.pedido_a_estilo[intencion.opinion]
+        )
     # si no hay estilo, documentos y graficas usan su formato de siempre
     estilo = aprendizaje.acciones.get(accion, "")
     historial = memoria.ultimos_mensajes(chat, limite=HISTORIAL_CHARS)
@@ -399,12 +436,25 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
                     "Tu gráfica está lista en el panel de Resultados",
                 )
                 answer += "\n\nLa gráfica está en el panel de Resultados."
-            # Si respondio con tablas las pasamos a Resultados y en chat queda la explicacion
+            # Si respondio con tablas o pidio tabla, armamos DataFrames de Pandas para Resultados
             answer, tablas = _separar_tablas(answer)
-            if tablas:
+            dataframes: list[dict[str, Any]] = []
+            if pidio_tabla_explicita or accion == "con_tabla" or tablas:
+                dataframes = extraer_tablas_desde_tools(res.get("messages", []))
+                if not dataframes and tablas:
+                    for md_t in tablas:
+                        df_md = markdown_to_dataframe(md_t)
+                        if df_md is not None:
+                            dataframes.append(dataframe_to_payload(df_md))
+            if dataframes or tablas:
                 _agregar_resultado(
                     chat,
-                    {"tipo": "tabla", "titulo": user_q, "tablas": tablas},
+                    {
+                        "tipo": "tabla",
+                        "titulo": user_q,
+                        "tablas": tablas,
+                        "dataframes": dataframes,
+                    },
                     "La tabla está en el panel de Resultados",
                 )
                 answer += "\n\nLa tabla está en el panel de Resultados."
@@ -502,6 +552,26 @@ def _render_mensajes() -> tuple[str, list]:
     """Dibuja los mensajes del chat abierto y devuelve su id y su historial."""
     chat_id = st.session_state["chat_activo"]["id"]
     historial_chat = st.session_state["chat_history"]
+    if not historial_chat:
+        with st.container(border=True):
+            st.markdown("#### :material/tips_and_updates: ¿Qué puedes hacer aquí?")
+            st.caption(
+                "El Copiloto consulta **toda la base DuckDB** (1.08M filas), las **políticas en "
+                "ChromaDB (RAG)** y cualquier **PDF, Word o imagen bancaria** que adjuntes abajo."
+            )
+            col_a, col_b = st.columns(2, gap="small")
+            for idx, (icono, titulo, prompt_txt) in enumerate(QUICK_PROMPTS):
+                destino = col_a if idx % 2 == 0 else col_b
+                with destino:
+                    if st.button(
+                        f"{titulo}",
+                        icon=icono,
+                        help=prompt_txt,
+                        key=f"quick_prompt_{chat_id}_{idx}",
+                        width="stretch",
+                    ):
+                        st.session_state["pending_quick_prompt"] = prompt_txt
+                        st.rerun()
     for i, item in enumerate(historial_chat):
         with st.chat_message(item[0]):
             st.markdown(item[1])
@@ -652,7 +722,7 @@ def render_chat(case: dict[str, Any]) -> None:
         accept_file=True,
         file_type=["pdf", "docx", "png", "jpg", "jpeg"],
     )
-    active_q = None
+    active_q = st.session_state.pop("pending_quick_prompt", None)
     archivo = None
     if entrada:
         # si solo mandan el archivo sin texto pedimos un resumen
