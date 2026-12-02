@@ -38,6 +38,16 @@ Al probar preguntas conversacionales y de exploración en el chat (ej. *"¿qué 
   - **Matriz de decisión para dictámenes** (Aprobar/Expandir, Vigilar, Restringir, Suspender, No dictaminar por madurez) alineada a [`manual_apetito_riesgo.md`](../../data/politicas_internas/manual_apetito_riesgo.md).
   - Reglas de uso y contraste de documentos adjuntos en el chat.
 
+### E. Detección Dinámica de Modelos, UI de Políticas y Resiliencia en Dictamen
+- [`src/observability/telemetry.py`](../../src/observability/telemetry.py) y [`app/vistas/chat.py`](../../app/vistas/chat.py): detección dinámica de modelos vía `/api/tags` (`list_installed_ollama_models`, `build_model_catalog`, `resolve_available_model`). Conserva `qwen3.8:27b` en `OLLAMA_MODELOS`, pero bloquea en la UI cualquier modelo no instalado y detecta automáticamente modelos de chat adicionales descargados en Ollama.
+- [`src/skills/interpretacion/politicas.py`](../../src/skills/interpretacion/politicas.py) y [`app/vistas/politicas.py`](../../app/vistas/politicas.py): unificación de *chunking contextual* (`[Documento | Fragmento]`), reemplazo de `print` por `logging.warning` y botón **"Re-indexar todas"** en la vista **Políticas de riesgo**.
+- [`app/vistas/dictamen.py`](../../app/vistas/dictamen.py): manejo de excepciones (`try/except`) alrededor de `graph.invoke(...)` con registro en telemetría y alerta `st.error` limpia.
+- [`tests/test_agent_capabilities_and_models.py`](../../tests/test_agent_capabilities_and_models.py): 7 pruebas unitarias offline integradas en CI (`.github/workflows/ci.yml`).
+- **Interpretación de gráficas/tablas y cobertura en herramientas existentes:**
+  - [`src/skills/viz_tools.py`](../../src/skills/viz_tools.py): `generar_grafica_portafolio` incluye ahora `resumen_datos` (`summarize_plotly_figure`) con los valores numéricos clave para que el agente interprete la gráfica desde el primer turno pasando el guardrail numérico.
+  - [`src/skills/cubo_sql_tools.py`](../../src/skills/cubo_sql_tools.py): `obtener_resumen_portafolio` incluye `vintage_min`, `vintage_max` y `madurez_suficiente` (`max_mob >= 6`) para verificación inmediata de cobertura.
+  - [`app/vistas/chat.py`](../../app/vistas/chat.py): `_es_followup_interpretacion` + `_ultimo_resultado_interpretable` enrutan automáticamente preguntas como *"qué significan estos datos"* al análisis numérico real de la última gráfica o tabla en **Resultados**.
+
 ## 3. Re-indexación Local Requerida
 Cada vez que se modifiquen los `.md` en `data/politicas_internas/`, re-indexar ChromaDB con Ollama activo:
 

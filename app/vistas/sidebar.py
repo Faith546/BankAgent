@@ -79,6 +79,12 @@ def render_sidebar(seccion: str) -> None:
 
         st.divider()
         think_tag = "ON" if OLLAMA_REASONING else "OFF"
+        modelo_mostrar = (
+            st.session_state.get("modelo_ollama_activo", OLLAMA_MODEL)
+            if seccion == SECCION_COPILOTO
+            else OLLAMA_MODEL
+        )
         st.caption(
-            f":material/memory: `{OLLAMA_MODEL}` · think `{think_tag}` · ctx `{OLLAMA_NUM_CTX:,}`"
+            f":material/memory: `{modelo_mostrar}` · think `{think_tag}` "
+            f"· ctx `{OLLAMA_NUM_CTX:,}`"
         )

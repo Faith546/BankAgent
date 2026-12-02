@@ -12,8 +12,12 @@ import sys
 import time
 from pathlib import Path
 
-from src.agent.graph import build_agent_graph, make_initial_state
-from src.observability.telemetry import (
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from src.agent.graph import build_agent_graph, make_initial_state  # noqa: E402
+from src.observability.telemetry import (  # noqa: E402
     compare_models_summary,
     load_telemetry_dataframe,
     log_graph_run,
@@ -77,6 +81,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Benchmark comparativo de tokens entre modelos.")
     parser.add_argument(
         "--modelos",
+        "--models",
+        dest="modelos",
         nargs="+",
         default=["qwen3.5:4b", "qwen3.5:9b"],
         help="Lista de modelos instalados en Ollama a comparar.",

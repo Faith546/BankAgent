@@ -22,10 +22,18 @@ from src.agent.guardrails import explicar_cifras
 from src.config import (
     APRENDIZAJE_CADA_PREGUNTAS,
     HISTORIAL_CHARS,
+    OLLAMA_BASE_URL,
     OLLAMA_MODEL,
     OLLAMA_MODELOS,
 )
-from src.observability.telemetry import TelemetryEvent, log_graph_run, log_telemetry_event
+from src.observability.telemetry import (
+    TelemetryEvent,
+    build_model_catalog,
+    list_installed_ollama_models,
+    log_graph_run,
+    log_telemetry_event,
+    resolve_available_model,
+)
 from src.skills.estadistica_tools import notas_de_madurez
 from src.skills.interpretacion import rag_dinamico
 from src.skills.interpretacion.analisis import (
@@ -250,6 +258,68 @@ def _es_pregunta_ayuda(texto: str) -> bool:
     return bool(_AYUDA_RE.search(norm))
 
 
+_FOLLOWUP_INTERPRETACION_RE = re.compile(
+    r"\b("
+    r"que\s+significan?\s+(estos?|esos?|la|esa|esta)\s+(datos?|cifras?|numeros?|grafica|tabla|curva)"
+    r"|que\s+significa\s+(esto|eso)"
+    r"|interpreta(\s+me)?\s+(esto|eso|estos?\s+datos?|la\s+grafica|esta\s+grafica|esa\s+grafica|esta\s+tabla|esa\s+tabla)"
+    r"|explica(me)?\s+(esto|eso|estos?\s+datos?|la\s+grafica|esta\s+grafica|esa\s+grafica|esta\s+tabla|esa\s+tabla)"
+    r"|analiza\s+(esto|eso|estos?\s+datos?|la\s+grafica|esta\s+grafica|esa\s+grafica|esta\s+tabla|esa\s+tabla)"
+    r"|que\s+(ves|muestra|dice|indica)\s+(aqui|ahi|en\s+esta|en\s+esa|la\s+grafica|la\s+tabla)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def _es_followup_interpretacion(texto: str) -> bool:
+    """Detecta follow-ups pidiendo interpretar la gráfica o tabla recién generada."""
+    norm = (
+        (texto or "")
+        .lower()
+        .replace("á", "a")
+        .replace("é", "e")
+        .replace("í", "i")
+        .replace("ó", "o")
+        .replace("ú", "u")
+    )
+    return bool(_FOLLOWUP_INTERPRETACION_RE.search(norm))
+
+
+def _resumir_tabla_resultado(resultado: dict[str, Any], max_filas: int = 25) -> str:
+    """Serializa una tabla guardada en Resultados a texto legible para análisis."""
+    cols = resultado.get("columnas") or []
+    filas = resultado.get("filas") or []
+    if not cols or not filas:
+        return ""
+    lineas = [" | ".join(str(c) for c in cols)]
+    for fila in filas[:max_filas]:
+        if isinstance(fila, dict):
+            lineas.append(" | ".join(str(fila.get(c, "")) for c in cols))
+        elif isinstance(fila, (list, tuple)):
+            lineas.append(" | ".join(str(v) for v in fila))
+    return "\n".join(lineas)
+
+
+def _ultimo_resultado_interpretable(chat: dict[str, Any]) -> dict[str, Any] | None:
+    """Devuelve datos exactos del último resultado (gráfica o tabla) en Resultados."""
+    resultados = chat.get("resultados") or []
+    if not resultados:
+        return st.session_state.get("grafica_actual")
+    ultimo = resultados[-1]
+    if ultimo.get("tipo") == "grafica":
+        return _grafica_en_pantalla(chat)
+    if ultimo.get("tipo") == "tabla":
+        texto_tabla = _resumir_tabla_resultado(ultimo)
+        if texto_tabla:
+            titulo = str(ultimo.get("titulo", "Tabla del portafolio"))
+            return {
+                "titulo": titulo,
+                "datos": texto_tabla,
+                "segmento": f"tabla recién generada en Resultados: {titulo}",
+            }
+    return None
+
+
 def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=None) -> None:
     t0_msg = time.perf_counter()
     logged_telemetry = False
@@ -267,17 +337,26 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
     # El modelo seleccionado clasifica el destino y la opinion sobre la respuesta anterior
     # el selector solo existe en la pagina del chat, fuera de ella se usa el modelo guardado
     elegido = st.session_state.get("modelo_elegido") or st.session_state.get("modelo_guardado")
-    modelo = OLLAMA_MODELOS[elegido or "Normal"]
+    online, instalados = _obtener_modelos_ollama()
+    catalogo = build_model_catalog(OLLAMA_MODELOS, instalados, ollama_online=online)
+    label_activo, modelo = resolve_available_model(
+        elegido or "Normal", catalogo, fallback_model=OLLAMA_MODEL
+    )
+    st.session_state["modelo_guardado"] = label_activo
+    st.session_state["modelo_ollama_activo"] = modelo
     respuestas = [m[1] for m in chat["mensajes"] if m[0] == "assistant"]
     intencion = leer_intencion(user_q, respuestas[-1] if respuestas else "", modelo)
 
-    # si pregunta por "esa grafica" usamos la ultima que pidio o la que vio en Gráficas
-    if archivo is None and datos_grafica is None and intencion.destino == "grafica_en_pantalla":
-        datos_grafica = _grafica_en_pantalla(chat)
+    # si pregunta por "esa grafica" o pide interpretar "estos datos", usamos el resultado reciente
+    pidio_tabla_explicita = solicita_tabla(user_q)
+    if archivo is None and datos_grafica is None and not pidio_tabla_explicita:
+        if intencion.destino == "grafica_en_pantalla":
+            datos_grafica = _grafica_en_pantalla(chat)
+        elif _es_followup_interpretacion(user_q):
+            datos_grafica = _ultimo_resultado_interpretable(chat)
 
     # vemos que tipo de pregunta es para saber a donde mandarla
     es_ayuda = archivo is None and datos_grafica is None and _es_pregunta_ayuda(user_q)
-    pidio_tabla_explicita = solicita_tabla(user_q)
     if archivo is not None:
         tipo = "documento"
     elif datos_grafica is not None:
@@ -542,8 +621,8 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
             )
             logged_telemetry = True
             answer = (
-                f"Error al conectar con Ollama (`{OLLAMA_MODEL}`): `{exc}`. "
-                "Verifica que Ollama esté corriendo en `http://localhost:11434`."
+                f"Error al conectar con Ollama (`{modelo}`): `{exc}`. "
+                f"Verifica que Ollama esté corriendo en `{OLLAMA_BASE_URL}`."
             )
 
     if not logged_telemetry:
@@ -688,13 +767,24 @@ def _render_mensajes() -> tuple[str, list]:
     return chat_id, historial_chat
 
 
+@st.cache_data(ttl=20, show_spinner=False)
+def _obtener_modelos_ollama() -> tuple[bool, list[str]]:
+    """Consulta modelos instalados en Ollama con caché ligero de 20s."""
+    return list_installed_ollama_models(timeout_s=1.5)
+
+
 def _render_encabezado(compacto: bool) -> None:
     """Titulo, modelo, historial y chat nuevo. Con el panel abierto el chat es angosto, asi que
     Historial y Nuevo se muestran solo con su icono."""
-    # Streamlit borra el selector al salir de esta pagina, la eleccion se guarda aparte
+    online, instalados = _obtener_modelos_ollama()
+    catalogo = build_model_catalog(OLLAMA_MODELOS, instalados, ollama_online=online)
     modelo_previo = st.session_state.get("modelo_guardado", "Normal")
-    modelo_actual = st.session_state.get("modelo_elegido") or modelo_previo
-    modelos = list(OLLAMA_MODELOS)
+    modelo_actual, modelo_ollama = resolve_available_model(
+        modelo_previo, catalogo, fallback_model=OLLAMA_MODEL
+    )
+    st.session_state["modelo_guardado"] = modelo_actual
+    st.session_state["modelo_elegido"] = modelo_actual
+    st.session_state["modelo_ollama_activo"] = modelo_ollama
 
     anchos = [2.2, 1.3, 0.6, 0.6] if compacto else [2.2, 1.3, 1.2, 1, 2]
     columnas = st.columns(anchos, vertical_alignment="center")
@@ -702,19 +792,59 @@ def _render_encabezado(compacto: bool) -> None:
     with ch_l:
         st.markdown("#### :material/forum: Copiloto Investigador")
     with ch_m:
-        # el usuario escoge con que modelo habla el agente del chat
+        # el usuario escoge con que modelo habla el agente del chat (bloqueando los no instalados)
         with st.popover(modelo_actual, icon=":material/neurology:", use_container_width=True):
-            st.markdown("**Modelo**")
-            st.radio(
-                "Modelo",
-                options=modelos,
-                index=modelos.index(modelo_previo) if modelo_previo in modelos else 1,
-                key="modelo_elegido",
-                format_func=lambda m: f"{m} · {OLLAMA_MODELOS[m]}",
-                captions=[MODELOS_DESCRIPCION.get(m, "") for m in modelos],
-                label_visibility="collapsed",
-            )
-    st.session_state["modelo_guardado"] = st.session_state.get("modelo_elegido") or modelo_previo
+            st.markdown("**Modelo local (Ollama)**")
+            if not online:
+                st.warning(
+                    f"Ollama no respondió en `{OLLAMA_BASE_URL}`. "
+                    "Enciéndelo para habilitar modelos.",
+                    icon=":material/warning:",
+                )
+            for idx, item in enumerate(catalogo):
+                etiqueta = item["label"]
+                nombre_modelo = item["model"]
+                disponible = bool(item["installed"])
+                es_activo = etiqueta == modelo_actual and disponible
+                texto_btn = (
+                    f"{etiqueta} · {nombre_modelo}"
+                    if item["tier"] == "configured"
+                    else f"Detectado · {nombre_modelo}"
+                )
+                icono_btn = (
+                    ":material/check_circle:"
+                    if es_activo
+                    else (":material/smart_toy:" if disponible else ":material/lock:")
+                )
+                ayuda = (
+                    MODELOS_DESCRIPCION.get(etiqueta, "Modelo detectado dinámicamente en Ollama.")
+                    if disponible
+                    else f"Bloqueado: ejecuta `ollama pull {nombre_modelo}` para habilitarlo."
+                )
+                if st.button(
+                    texto_btn,
+                    icon=icono_btn,
+                    key=f"btn_modelo_chat_{idx}_{etiqueta}",
+                    type="primary" if es_activo else "secondary",
+                    disabled=not disponible,
+                    help=ayuda,
+                    use_container_width=True,
+                ):
+                    st.session_state["modelo_guardado"] = etiqueta
+                    st.session_state["modelo_elegido"] = etiqueta
+                    st.session_state["modelo_ollama_activo"] = nombre_modelo
+                    st.rerun()
+                if not disponible:
+                    st.caption(f"Bloqueado · falta `ollama pull {nombre_modelo}`")
+            st.divider()
+            if st.button(
+                "Detectar modelos",
+                icon=":material/refresh:",
+                key="btn_refrescar_modelos_ollama",
+                use_container_width=True,
+            ):
+                _obtener_modelos_ollama.clear()
+                st.rerun()
     with ch_h:
         # el historial de conversaciones vive aqui junto al chat
         if compacto:

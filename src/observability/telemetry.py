@@ -25,6 +25,7 @@ from src.config import (
     CHROMADB_DIR,
     DUCKDB_PATH,
     OLLAMA_BASE_URL,
+    OLLAMA_MODEL,
     OLLAMA_NUM_CTX,
     TELEMETRY_LOG_PATH,
 )
@@ -300,6 +301,98 @@ def _dir_size_mb(path: Path) -> float:
         return round(path.stat().st_size / (1024 * 1024), 2)
     total = sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
     return round(total / (1024 * 1024), 2)
+
+
+_NON_CHAT_MODEL_TOKENS: tuple[str, ...] = ("embed", "nomic-", "qwen2.5vl", "llava", "moondream")
+
+
+def _normalize_model_name(name: str) -> str:
+    cleaned = str(name or "").strip()
+    return cleaned[:-7] if cleaned.endswith(":latest") else cleaned
+
+
+def list_installed_ollama_models(timeout_s: float = 1.5) -> tuple[bool, list[str]]:
+    """Consulta `/api/tags` en `OLLAMA_BASE_URL` y devuelve `(online, modelos_instalados)`."""
+    try:
+        req = urllib.request.Request(f"{OLLAMA_BASE_URL}/api/tags", method="GET")
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:  # noqa: S310
+            body = json.loads(resp.read().decode("utf-8"))
+        models = sorted(
+            {str(m.get("name", "")).strip() for m in body.get("models", []) if m.get("name")}
+        )
+        return True, models
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
+        return False, []
+
+
+def build_model_catalog(
+    configured_models: dict[str, str],
+    installed_models: list[str],
+    ollama_online: bool = True,
+) -> list[dict[str, Any]]:
+    """Combina perfiles configurados (`OLLAMA_MODELOS`) con modelos detectados en Ollama.
+
+    Conserva todos los perfiles configurados (ej. `qwen3.8:27b`), marcando `installed=False`
+    cuando el modelo no está descargado para que la UI pueda mostrarlo bloqueado.
+    """
+    installed_norm = {_normalize_model_name(m) for m in installed_models}
+    configured_norm = {_normalize_model_name(m) for m in configured_models.values()}
+
+    catalog: list[dict[str, Any]] = []
+    for label, model_name in configured_models.items():
+        is_installed = ollama_online and (_normalize_model_name(model_name) in installed_norm)
+        catalog.append(
+            {
+                "label": label,
+                "model": model_name,
+                "installed": is_installed,
+                "tier": "configured",
+            }
+        )
+
+    if ollama_online:
+        for model_name in sorted(installed_models):
+            norm = _normalize_model_name(model_name)
+            lower = norm.lower()
+            if norm in configured_norm:
+                continue
+            if any(tok in lower for tok in _NON_CHAT_MODEL_TOKENS):
+                continue
+            catalog.append(
+                {
+                    "label": model_name,
+                    "model": model_name,
+                    "installed": True,
+                    "tier": "detected",
+                }
+            )
+    return catalog
+
+
+def resolve_available_model(
+    requested_label: str,
+    catalog: list[dict[str, Any]],
+    fallback_model: str = OLLAMA_MODEL,
+) -> tuple[str, str]:
+    """Resuelve `(label_activo, nombre_modelo)` garantizando un modelo instalado si existe."""
+    for entry in catalog:
+        if entry["label"] == requested_label and entry["installed"]:
+            return str(entry["label"]), str(entry["model"])
+
+    for preferred in ("Normal", "Rápido"):
+        for entry in catalog:
+            if entry["label"] == preferred and entry["installed"]:
+                return str(entry["label"]), str(entry["model"])
+
+    for entry in catalog:
+        if entry["installed"]:
+            return str(entry["label"]), str(entry["model"])
+
+    for entry in catalog:
+        if entry["label"] == requested_label:
+            return str(entry["label"]), str(entry["model"])
+
+    return requested_label or "Normal", fallback_model
 
 
 def check_devops_health(timeout_s: float = 2.0) -> dict[str, Any]:
