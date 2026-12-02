@@ -27,7 +27,7 @@ from src.skills.viz_tools import ChartType, build_plotly_figure
 
 def render_encabezado(case: dict[str, Any]) -> None:
     """Titulo del caso, con su descripcion y por que esta en alerta."""
-    st.markdown(f"## :material/analytics: {case['channel']} · Score {case['score_tag']}")
+    st.markdown(f"## :material/analytics: {case['channel']}")
     st.caption(
         f"Caso {case['case_id']} · Edad: {edad_legible(case['age_tag'])} · "
         f"{case['cohortes']} cohortes (grupos de cuentas abiertas el mismo mes)"
@@ -67,15 +67,18 @@ def render_graficas(
         )
     # la grafica elegida se guarda aparte para que el dictamen exporte la misma
     inicial = st.session_state.get("grafica_elegida", "curva_maduracion_s")
+    # con key fija y sin default el widget no se duplica y cambia al primer clic
+    if "pills_grafica" not in st.session_state:
+        st.session_state["pills_grafica"] = inicial
     with st.container(border=True):
         chart_type: ChartType = (
             st.pills(
                 "¿Qué quieres ver?",
                 options=list(CHART_LABELS.keys()),
                 format_func=lambda k: CHART_LABELS[k],
-                default=inicial,
                 selection_mode="single",
                 label_visibility="collapsed",
+                key="pills_grafica",
             )
             or inicial
         )
