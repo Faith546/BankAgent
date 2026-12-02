@@ -137,6 +137,7 @@ RAW_CSV_PATH: Path = resolve_raw_csv_path()
 DICTIONARY_XLSX_PATH: Path = DATA_RAW_DIR / "Base Cards para TEC - Diccionario de Variables.xlsx"
 DUCKDB_PATH: Path = DUCKDB_DIR / "cubo_banamex.duckdb"
 CHECKPOINTS_DB_PATH: Path = STATE_DIR / "checkpoints.db"
+TELEMETRY_LOG_PATH: Path = STATE_DIR / "telemetry.jsonl"
 
 # Configuración de Ollama local (cero APIs externas)
 OLLAMA_BASE_URL: str = validate_ollama_base_url(

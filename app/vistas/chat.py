@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,7 @@ from src.config import (
     OLLAMA_MODEL,
     OLLAMA_MODELOS,
 )
+from src.observability.telemetry import TelemetryEvent, log_graph_run, log_telemetry_event
 from src.skills.estadistica_tools import notas_de_madurez
 from src.skills.interpretacion import rag_dinamico
 from src.skills.interpretacion.analisis import (
@@ -227,6 +229,8 @@ def _grafica_en_pantalla(chat) -> dict[str, Any] | None:
 
 
 def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=None) -> None:
+    t0_msg = time.perf_counter()
+    logged_telemetry = False
     # limpiamos y aprendemos en segundo plano con la primera pregunta y luego cada
     # APRENDIZAJE_CADA_PREGUNTAS preguntas
     st.session_state["preguntas_sesion"] = st.session_state.get("preguntas_sesion", 0) + 1
@@ -413,6 +417,16 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
                     "configurable": {"thread_id": f"copilot-{chat['id']}-{len(chat['mensajes'])}"}
                 },
             )
+            log_graph_run(
+                res,
+                source="chat",
+                route="agente",
+                case_id=case_id,
+                chat_id=chat["id"],
+                prompt_text=prompt_agente,
+                total_latency_s=time.perf_counter() - t0_msg,
+            )
+            logged_telemetry = True
             st.session_state["token_usage"] = res.get("token_usage", {})
             # guardamos las consultas del chat para verlas en la pestaña de auditoria
             st.session_state["sql_queries"] = res.get("sql_queries", [])
@@ -475,10 +489,39 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
                     f"modelo y no vienen directo de la base de datos, {detalle}"
                 )
         except Exception as exc:  # noqa: BLE001
+            log_telemetry_event(
+                TelemetryEvent(
+                    source="chat",
+                    route="agente",
+                    case_id=case_id,
+                    chat_id=chat["id"],
+                    model=modelo,
+                    status="error",
+                    error_type=type(exc).__name__,
+                    total_latency_s=round(time.perf_counter() - t0_msg, 2),
+                    payload_in_bytes=len(prompt_agente.encode("utf-8")),
+                )
+            )
+            logged_telemetry = True
             answer = (
                 f"Error al conectar con Ollama (`{OLLAMA_MODEL}`): `{exc}`. "
                 "Verifica que Ollama esté corriendo en `http://localhost:11434`."
             )
+
+    if not logged_telemetry:
+        log_telemetry_event(
+            TelemetryEvent(
+                source="chat",
+                route=tipo,
+                case_id=case_id,
+                chat_id=chat["id"],
+                model=modelo,
+                status="ok",
+                total_latency_s=round(time.perf_counter() - t0_msg, 2),
+                payload_in_bytes=len(user_q.encode("utf-8")),
+                payload_out_bytes=len(str(answer).encode("utf-8")),
+            )
+        )
 
     # guardamos la respuesta en el json del chat y el evento para que el agente aprenda
     # el tercer lugar es la ruta del word y el cuarto las graficas en json para volver a dibujarlas

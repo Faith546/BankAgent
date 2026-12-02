@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,7 @@ from app.constantes import CHART_LABELS
 from app.estado import resolve_active_contract
 from src.agent.graph import build_agent_graph, make_initial_state
 from src.config import MAX_NCL_RATE_PCT, MAX_OVER30_RATE_PCT, OLLAMA_MODEL, OLLAMA_NUM_CTX
+from src.observability.telemetry import log_graph_run
 from src.skills.git_governance import (
     commit_ai_draft,
     commit_human_approval,
@@ -32,6 +34,7 @@ def _run_agent_for_case(case: dict[str, Any]) -> None:
     active_prompt, active_tools, _ = resolve_active_contract()
     graph = build_agent_graph(with_interrupt=True)
     config = {"configurable": {"thread_id": f"case-{case['case_id']}"}}
+    t0 = time.perf_counter()
     result = graph.invoke(
         make_initial_state(
             prompt=prompt,
@@ -40,6 +43,14 @@ def _run_agent_for_case(case: dict[str, Any]) -> None:
             allowed_tools=active_tools,
         ),
         config=config,
+    )
+    log_graph_run(
+        result,
+        source="dictamen",
+        route="dictamen",
+        case_id=case["case_id"],
+        prompt_text=prompt,
+        total_latency_s=time.perf_counter() - t0,
     )
 
     draft = result.get("draft_dictamen", "")
