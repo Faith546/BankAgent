@@ -382,7 +382,9 @@ def obtener_resumen_portafolio(
                 (
                     (SUM(REVENUE) - SUM(NCLAMTS) - SUM(EXPENSES_TOTAL))
                     / NULLIF(SUM(ENRAMTS), 0)
-                ) * 100.0 AS net_roa_pct
+                ) * 100.0 AS net_roa_pct,
+                MIN(VINTAGE) AS vintage_min,
+                MAX(VINTAGE) AS vintage_max
             FROM v_cubo_metricas
             {where_sql}
             """,
@@ -424,6 +426,9 @@ def obtener_resumen_portafolio(
             "filas_cubo": agg_row[0],
             "min_mob": agg_row[1],
             "max_mob": agg_row[2],
+            "vintage_min": agg_row[16],
+            "vintage_max": agg_row[17],
+            "madurez_suficiente": bool(agg_row[2] is not None and int(agg_row[2]) >= 6),
             "saldo_promedio_enr": agg_row[3],
             "saldo_acumulado_enr": agg_row[4],
             "ingresos_acumulados": agg_row[5],
@@ -473,7 +478,9 @@ def obtener_curva_maduracion(
                 (
                     (SUM(REVENUE) - SUM(NCLAMTS) - SUM(EXPENSES_TOTAL))
                     / NULLIF(SUM(ENRAMTS), 0)
-                ) * 100.0 AS net_roa_pct
+                ) * 100.0 AS net_roa_pct,
+                MIN(VINTAGE) AS vintage_min,
+                MAX(VINTAGE) AS vintage_max
             FROM v_cubo_metricas
             {where_sql}
             GROUP BY MOB

@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from src.skills.interpretacion.dominio import aviso_fuera, es_del_dominio
 from src.skills.interpretacion.rag_dinamico import partir
 from src.skills.rag_tools import _get_collection, _split_markdown_sections
 
+logger = logging.getLogger(__name__)
 extensiones = [".md", ".pdf", ".docx"]
 
 
@@ -30,13 +32,33 @@ def indexar(nombre, texto):
     # borramos las secciones viejas de este manual para que no queden dos versiones
     coleccion.delete(where={"source": nombre})
     secciones = secciones_de(texto)
+    total = len(secciones)
     if secciones:
+        documentos_ctx = [
+            f"[Documento: {nombre} | Fragmento: {i + 1}/{total}]\n{sec}"
+            for i, sec in enumerate(secciones)
+        ]
         coleccion.upsert(
-            ids=[f"{nombre}_sec_{i}" for i in range(len(secciones))],
-            documents=secciones,
-            metadatas=[{"source": nombre, "section_index": i} for i in range(len(secciones))],
+            ids=[f"{nombre}_sec_{i}" for i in range(total)],
+            documents=documentos_ctx,
+            metadatas=[{"source": nombre, "section_index": i} for i in range(total)],
         )
-    return len(secciones)
+    return total
+
+
+def reindexar_todas_las_politicas() -> tuple[int, int]:
+    """Re-indexa en ChromaDB todos los archivos (.md, .pdf, .docx) de `POLICIES_DIR`."""
+    if not POLICIES_DIR.exists():
+        return 0, 0
+    archivos = 0
+    total_secciones = 0
+    for archivo in sorted(POLICIES_DIR.iterdir()):
+        if archivo.suffix.lower() not in extensiones:
+            continue
+        texto = texto_de(archivo.name, archivo.read_bytes())
+        total_secciones += indexar(archivo.name, texto)
+        archivos += 1
+    return archivos, total_secciones
 
 
 def guardar_politica(nombre, contenido):
@@ -59,8 +81,8 @@ def listar_politicas():
         return []
     try:
         coleccion = _get_collection()
-    except Exception as e:
-        print("no se pudo abrir chromadb", e)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("No se pudo abrir ChromaDB al listar políticas: %s", exc)
         coleccion = None
     lista = []
     for archivo in sorted(POLICIES_DIR.iterdir()):

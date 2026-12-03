@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -21,8 +22,17 @@ from src.agent.guardrails import explicar_cifras
 from src.config import (
     APRENDIZAJE_CADA_PREGUNTAS,
     HISTORIAL_CHARS,
+    OLLAMA_BASE_URL,
     OLLAMA_MODEL,
     OLLAMA_MODELOS,
+)
+from src.observability.telemetry import (
+    TelemetryEvent,
+    build_model_catalog,
+    list_installed_ollama_models,
+    log_graph_run,
+    log_telemetry_event,
+    resolve_available_model,
 )
 from src.skills.estadistica_tools import notas_de_madurez
 from src.skills.interpretacion import rag_dinamico
@@ -38,6 +48,12 @@ from src.skills.recuerdame import aprendizaje
 from src.skills.recuerdame import chats as memoria
 from src.skills.report_tools import generar_reporte_chat as generar_reporte
 from src.skills.report_tools import grafica_chat
+from src.skills.table_tools import (
+    dataframe_to_payload,
+    extraer_tablas_desde_tools,
+    markdown_to_dataframe,
+    solicita_tabla,
+)
 from src.skills.viz_tools import graficas_del_agente
 
 # lo que se muestra al elegir modelo, de menor a mayor capacidad
@@ -115,11 +131,38 @@ try {
 } catch (e) {}
 """
 
-# sin uso por ahora, las sugerencias se quitaron del chat y pueden volver mas adelante
-QUICK_PROMPTS: list[str] = [
-    "¿Qué canal tiene peor pérdida neta en MOB >= 6?",
-    "Compara Aeropuerto vs Branch en MOB >= 6",
-    "¿Cuál es la política de recuperación de cobranza?",
+# Sugerencias clicables al abrir un chat vacío (cubren cubo, tablas, gráficas y RAG)
+QUICK_PROMPTS: list[tuple[str, str, str]] = [
+    (
+        ":material/table_chart:",
+        "Tabla por canal",
+        "Dame una tabla con la pérdida neta (NCL/ENR) por canal en MOB >= 6",
+    ),
+    (
+        ":material/compare_arrows:",
+        "Cosechas 2024 vs 2025",
+        "Compara la pérdida neta de todo el portafolio, cosechas 2024 contra 2025",
+    ),
+    (
+        ":material/policy:",
+        "Políticas de riesgo (RAG)",
+        "¿Cuáles son los límites de pérdida neta, morosidad Over30 y recuperación en el manual?",
+    ),
+    (
+        ":material/description:",
+        "Documentos cargados (RAG)",
+        "Resume los puntos principales de las políticas y documentos cargados en la base",
+    ),
+    (
+        ":material/bar_chart:",
+        "Gráfica comparativa",
+        "Muéstrame una gráfica comparando Aeropuerto vs Branch en MOB >= 6",
+    ),
+    (
+        ":material/article:",
+        "Reporte ejecutivo",
+        "Genera un reporte ejecutivo del canal Branch en cohortes maduras",
+    ),
 ]
 
 
@@ -193,7 +236,93 @@ def _grafica_en_pantalla(chat) -> dict[str, Any] | None:
     }
 
 
+_AYUDA_RE = re.compile(
+    r"\b(que\s+puedes\s+hacer|que\s+puedo\s+hacer|como\s+funciona|"
+    r"para\s+que\s+sirve|recomendame\s+.*metricas|recomiendame\s+.*metricas|"
+    r"que\s+metricas\s+.*empezar|ayuda\s+para\s+empezar)\b",
+    re.IGNORECASE,
+)
+
+
+def _es_pregunta_ayuda(texto: str) -> bool:
+    """Detecta meta-preguntas sobre capacidades de la app (evita mandarlas a generar_reporte)."""
+    norm = (
+        (texto or "")
+        .lower()
+        .replace("á", "a")
+        .replace("é", "e")
+        .replace("í", "i")
+        .replace("ó", "o")
+        .replace("ú", "u")
+    )
+    return bool(_AYUDA_RE.search(norm))
+
+
+_FOLLOWUP_INTERPRETACION_RE = re.compile(
+    r"\b("
+    r"que\s+significan?\s+(estos?|esos?|la|esa|esta)\s+(datos?|cifras?|numeros?|grafica|tabla|curva)"
+    r"|que\s+significa\s+(esto|eso)"
+    r"|interpreta(\s+me)?\s+(esto|eso|estos?\s+datos?|la\s+grafica|esta\s+grafica|esa\s+grafica|esta\s+tabla|esa\s+tabla)"
+    r"|explica(me)?\s+(esto|eso|estos?\s+datos?|la\s+grafica|esta\s+grafica|esa\s+grafica|esta\s+tabla|esa\s+tabla)"
+    r"|analiza\s+(esto|eso|estos?\s+datos?|la\s+grafica|esta\s+grafica|esa\s+grafica|esta\s+tabla|esa\s+tabla)"
+    r"|que\s+(ves|muestra|dice|indica)\s+(aqui|ahi|en\s+esta|en\s+esa|la\s+grafica|la\s+tabla)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def _es_followup_interpretacion(texto: str) -> bool:
+    """Detecta follow-ups pidiendo interpretar la gráfica o tabla recién generada."""
+    norm = (
+        (texto or "")
+        .lower()
+        .replace("á", "a")
+        .replace("é", "e")
+        .replace("í", "i")
+        .replace("ó", "o")
+        .replace("ú", "u")
+    )
+    return bool(_FOLLOWUP_INTERPRETACION_RE.search(norm))
+
+
+def _resumir_tabla_resultado(resultado: dict[str, Any], max_filas: int = 25) -> str:
+    """Serializa una tabla guardada en Resultados a texto legible para análisis."""
+    cols = resultado.get("columnas") or []
+    filas = resultado.get("filas") or []
+    if not cols or not filas:
+        return ""
+    lineas = [" | ".join(str(c) for c in cols)]
+    for fila in filas[:max_filas]:
+        if isinstance(fila, dict):
+            lineas.append(" | ".join(str(fila.get(c, "")) for c in cols))
+        elif isinstance(fila, (list, tuple)):
+            lineas.append(" | ".join(str(v) for v in fila))
+    return "\n".join(lineas)
+
+
+def _ultimo_resultado_interpretable(chat: dict[str, Any]) -> dict[str, Any] | None:
+    """Devuelve datos exactos del último resultado (gráfica o tabla) en Resultados."""
+    resultados = chat.get("resultados") or []
+    if not resultados:
+        return st.session_state.get("grafica_actual")
+    ultimo = resultados[-1]
+    if ultimo.get("tipo") == "grafica":
+        return _grafica_en_pantalla(chat)
+    if ultimo.get("tipo") == "tabla":
+        texto_tabla = _resumir_tabla_resultado(ultimo)
+        if texto_tabla:
+            titulo = str(ultimo.get("titulo", "Tabla del portafolio"))
+            return {
+                "titulo": titulo,
+                "datos": texto_tabla,
+                "segmento": f"tabla recién generada en Resultados: {titulo}",
+            }
+    return None
+
+
 def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=None) -> None:
+    t0_msg = time.perf_counter()
+    logged_telemetry = False
     # limpiamos y aprendemos en segundo plano con la primera pregunta y luego cada
     # APRENDIZAJE_CADA_PREGUNTAS preguntas
     st.session_state["preguntas_sesion"] = st.session_state.get("preguntas_sesion", 0) + 1
@@ -208,33 +337,52 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
     # El modelo seleccionado clasifica el destino y la opinion sobre la respuesta anterior
     # el selector solo existe en la pagina del chat, fuera de ella se usa el modelo guardado
     elegido = st.session_state.get("modelo_elegido") or st.session_state.get("modelo_guardado")
-    modelo = OLLAMA_MODELOS[elegido or "Normal"]
+    online, instalados = _obtener_modelos_ollama()
+    catalogo = build_model_catalog(OLLAMA_MODELOS, instalados, ollama_online=online)
+    label_activo, modelo = resolve_available_model(
+        elegido or "Normal", catalogo, fallback_model=OLLAMA_MODEL
+    )
+    st.session_state["modelo_guardado"] = label_activo
+    st.session_state["modelo_ollama_activo"] = modelo
     respuestas = [m[1] for m in chat["mensajes"] if m[0] == "assistant"]
     intencion = leer_intencion(user_q, respuestas[-1] if respuestas else "", modelo)
 
-    # si pregunta por "esa grafica" usamos la ultima que pidio o la que vio en Gráficas
-    if archivo is None and datos_grafica is None and intencion.destino == "grafica_en_pantalla":
-        datos_grafica = _grafica_en_pantalla(chat)
+    # si pregunta por "esa grafica" o pide interpretar "estos datos", usamos el resultado reciente
+    pidio_tabla_explicita = solicita_tabla(user_q)
+    if archivo is None and datos_grafica is None and not pidio_tabla_explicita:
+        if intencion.destino == "grafica_en_pantalla":
+            datos_grafica = _grafica_en_pantalla(chat)
+        elif _es_followup_interpretacion(user_q):
+            datos_grafica = _ultimo_resultado_interpretable(chat)
 
     # vemos que tipo de pregunta es para saber a donde mandarla
+    es_ayuda = archivo is None and datos_grafica is None and _es_pregunta_ayuda(user_q)
     if archivo is not None:
         tipo = "documento"
     elif datos_grafica is not None:
         tipo = "grafica_panel"
+    elif es_ayuda or pidio_tabla_explicita:
+        # Meta-preguntas de ayuda y solicitudes de tabla siempre van al agente (nunca a reporte)
+        tipo = "agente"
     elif intencion.destino in ("reporte", "grafica", "conversacion"):
         tipo = intencion.destino
     else:
         tipo = "agente"
-    # la politica escoge el estilo de respuesta en las preguntas al agente, el historial va fijo
-    accion = aprendizaje.elegir_accion(tipo) if tipo == "agente" else None
+    # la politica escoge el estilo solo en preguntas de datos al agente (no en meta-ayuda)
+    accion = aprendizaje.elegir_accion(tipo) if (tipo == "agente" and not es_ayuda) else None
     # Si el usuario pidio un estilo explicito lo aplicamos tambien en documentos y graficas
     # y esa respuesta no cuenta para aprender porque no la escogio la politica
     forzado = (
-        tipo in ("agente", "documento", "grafica_panel")
-        and intencion.opinion in aprendizaje.pedido_a_estilo
+        not es_ayuda
+        and tipo in ("agente", "documento", "grafica_panel")
+        and (intencion.opinion in aprendizaje.pedido_a_estilo or pidio_tabla_explicita)
     )
     if forzado:
-        accion = aprendizaje.pedido_a_estilo[intencion.opinion]
+        accion = (
+            "con_tabla"
+            if pidio_tabla_explicita
+            else aprendizaje.pedido_a_estilo[intencion.opinion]
+        )
     # si no hay estilo, documentos y graficas usan su formato de siempre
     estilo = aprendizaje.acciones.get(accion, "")
     historial = memoria.ultimos_mensajes(chat, limite=HISTORIAL_CHARS)
@@ -313,7 +461,15 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
             # el boton de descarga ya no va en el chat sino en resultados
             ruta = ""
         except Exception as exc:  # noqa: BLE001
-            answer = f"No se pudo generar el reporte. {exc}"
+            err_txt = str(exc)
+            if "Qwen no pudo escribir el reporte" in err_txt or "index out of range" in err_txt:
+                answer = (
+                    "Para generar un reporte necesito que me indiques al menos un canal, "
+                    "producto o segmento específico (por ejemplo: *'Hazme un reporte del canal "
+                    "Branch'* o *'Reporte del producto Oro en MOB >= 6'*)."
+                )
+            else:
+                answer = f"No se pudo generar el reporte. {exc}"
 
     elif tipo == "grafica":
         # Armamos la grafica con la misma logica del reporte y la enviamos a Resultados
@@ -344,8 +500,10 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
                 fragmentos = rag_dinamico.buscar(user_q)
         except Exception as exc:  # noqa: BLE001
             print("no se pudo buscar en el rag", exc)
-        # le pegamos a la pregunta el estilo que escogio la politica
-        prompt_agente = f"{user_q}\n\n{aprendizaje.acciones[accion]}"
+        # le pegamos a la pregunta el estilo que escogio la politica (si aplica)
+        instruccion_estilo = aprendizaje.acciones.get(accion, "") if accion else ""
+        sufijo_estilo = f"\n\n{instruccion_estilo}" if instruccion_estilo else ""
+        prompt_agente = f"{user_q}{sufijo_estilo}"
         if historial or fragmentos:
             # el historial solo sirve para entender referencias, no para limitar la pregunta nueva
             prompt_agente = (
@@ -358,7 +516,7 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
             )
             if fragmentos:
                 prompt_agente += f"Fragmentos de documentos del chat\n{fragmentos}\n\n"
-            prompt_agente += f"Pregunta actual  {user_q}\n\n{aprendizaje.acciones[accion]}"
+            prompt_agente += f"Pregunta actual  {user_q}{sufijo_estilo}"
         try:
             active_prompt, active_tools, _ = resolve_active_contract()
             chat_graph = build_agent_graph(with_interrupt=False)
@@ -376,6 +534,16 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
                     "configurable": {"thread_id": f"copilot-{chat['id']}-{len(chat['mensajes'])}"}
                 },
             )
+            log_graph_run(
+                res,
+                source="chat",
+                route="agente",
+                case_id=case_id,
+                chat_id=chat["id"],
+                prompt_text=prompt_agente,
+                total_latency_s=time.perf_counter() - t0_msg,
+            )
+            logged_telemetry = True
             st.session_state["token_usage"] = res.get("token_usage", {})
             # guardamos las consultas del chat para verlas en la pestaña de auditoria
             st.session_state["sql_queries"] = res.get("sql_queries", [])
@@ -399,12 +567,25 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
                     "Tu gráfica está lista en el panel de Resultados",
                 )
                 answer += "\n\nLa gráfica está en el panel de Resultados."
-            # Si respondio con tablas las pasamos a Resultados y en chat queda la explicacion
+            # Si respondio con tablas o pidio tabla, armamos DataFrames de Pandas para Resultados
             answer, tablas = _separar_tablas(answer)
-            if tablas:
+            dataframes: list[dict[str, Any]] = []
+            if pidio_tabla_explicita or accion == "con_tabla" or tablas:
+                dataframes = extraer_tablas_desde_tools(res.get("messages", []))
+                if not dataframes and tablas:
+                    for md_t in tablas:
+                        df_md = markdown_to_dataframe(md_t)
+                        if df_md is not None:
+                            dataframes.append(dataframe_to_payload(df_md))
+            if dataframes or tablas:
                 _agregar_resultado(
                     chat,
-                    {"tipo": "tabla", "titulo": user_q, "tablas": tablas},
+                    {
+                        "tipo": "tabla",
+                        "titulo": user_q,
+                        "tablas": tablas,
+                        "dataframes": dataframes,
+                    },
                     "La tabla está en el panel de Resultados",
                 )
                 answer += "\n\nLa tabla está en el panel de Resultados."
@@ -425,10 +606,39 @@ def send_copilot_message(user_q: str, case_id: str, archivo=None, datos_grafica=
                     f"modelo y no vienen directo de la base de datos, {detalle}"
                 )
         except Exception as exc:  # noqa: BLE001
-            answer = (
-                f"Error al conectar con Ollama (`{OLLAMA_MODEL}`): `{exc}`. "
-                "Verifica que Ollama esté corriendo en `http://localhost:11434`."
+            log_telemetry_event(
+                TelemetryEvent(
+                    source="chat",
+                    route="agente",
+                    case_id=case_id,
+                    chat_id=chat["id"],
+                    model=modelo,
+                    status="error",
+                    error_type=type(exc).__name__,
+                    total_latency_s=round(time.perf_counter() - t0_msg, 2),
+                    payload_in_bytes=len(prompt_agente.encode("utf-8")),
+                )
             )
+            logged_telemetry = True
+            answer = (
+                f"Error al conectar con Ollama (`{modelo}`): `{exc}`. "
+                f"Verifica que Ollama esté corriendo en `{OLLAMA_BASE_URL}`."
+            )
+
+    if not logged_telemetry:
+        log_telemetry_event(
+            TelemetryEvent(
+                source="chat",
+                route=tipo,
+                case_id=case_id,
+                chat_id=chat["id"],
+                model=modelo,
+                status="ok",
+                total_latency_s=round(time.perf_counter() - t0_msg, 2),
+                payload_in_bytes=len(user_q.encode("utf-8")),
+                payload_out_bytes=len(str(answer).encode("utf-8")),
+            )
+        )
 
     # guardamos la respuesta en el json del chat y el evento para que el agente aprenda
     # el tercer lugar es la ruta del word y el cuarto las graficas en json para volver a dibujarlas
@@ -502,6 +712,26 @@ def _render_mensajes() -> tuple[str, list]:
     """Dibuja los mensajes del chat abierto y devuelve su id y su historial."""
     chat_id = st.session_state["chat_activo"]["id"]
     historial_chat = st.session_state["chat_history"]
+    if not historial_chat:
+        with st.container(border=True):
+            st.markdown("#### :material/tips_and_updates: ¿Qué puedes hacer aquí?")
+            st.caption(
+                "El Copiloto consulta **toda la base DuckDB** (1.08M filas), las **políticas en "
+                "ChromaDB (RAG)** y cualquier **PDF, Word o imagen bancaria** que adjuntes abajo."
+            )
+            col_a, col_b = st.columns(2, gap="small")
+            for idx, (icono, titulo, prompt_txt) in enumerate(QUICK_PROMPTS):
+                destino = col_a if idx % 2 == 0 else col_b
+                with destino:
+                    if st.button(
+                        f"{titulo}",
+                        icon=icono,
+                        help=prompt_txt,
+                        key=f"quick_prompt_{chat_id}_{idx}",
+                        width="stretch",
+                    ):
+                        st.session_state["pending_quick_prompt"] = prompt_txt
+                        st.rerun()
     for i, item in enumerate(historial_chat):
         with st.chat_message(item[0]):
             st.markdown(item[1])
@@ -537,13 +767,24 @@ def _render_mensajes() -> tuple[str, list]:
     return chat_id, historial_chat
 
 
+@st.cache_data(ttl=20, show_spinner=False)
+def _obtener_modelos_ollama() -> tuple[bool, list[str]]:
+    """Consulta modelos instalados en Ollama con caché ligero de 20s."""
+    return list_installed_ollama_models(timeout_s=1.5)
+
+
 def _render_encabezado(compacto: bool) -> None:
     """Titulo, modelo, historial y chat nuevo. Con el panel abierto el chat es angosto, asi que
     Historial y Nuevo se muestran solo con su icono."""
-    # Streamlit borra el selector al salir de esta pagina, la eleccion se guarda aparte
+    online, instalados = _obtener_modelos_ollama()
+    catalogo = build_model_catalog(OLLAMA_MODELOS, instalados, ollama_online=online)
     modelo_previo = st.session_state.get("modelo_guardado", "Normal")
-    modelo_actual = st.session_state.get("modelo_elegido") or modelo_previo
-    modelos = list(OLLAMA_MODELOS)
+    modelo_actual, modelo_ollama = resolve_available_model(
+        modelo_previo, catalogo, fallback_model=OLLAMA_MODEL
+    )
+    st.session_state["modelo_guardado"] = modelo_actual
+    st.session_state["modelo_elegido"] = modelo_actual
+    st.session_state["modelo_ollama_activo"] = modelo_ollama
 
     anchos = [2.2, 1.3, 0.6, 0.6] if compacto else [2.2, 1.3, 1.2, 1, 2]
     columnas = st.columns(anchos, vertical_alignment="center")
@@ -551,19 +792,59 @@ def _render_encabezado(compacto: bool) -> None:
     with ch_l:
         st.markdown("#### :material/forum: Copiloto Investigador")
     with ch_m:
-        # el usuario escoge con que modelo habla el agente del chat
+        # el usuario escoge con que modelo habla el agente del chat (bloqueando los no instalados)
         with st.popover(modelo_actual, icon=":material/neurology:", use_container_width=True):
-            st.markdown("**Modelo**")
-            st.radio(
-                "Modelo",
-                options=modelos,
-                index=modelos.index(modelo_previo) if modelo_previo in modelos else 1,
-                key="modelo_elegido",
-                format_func=lambda m: f"{m} · {OLLAMA_MODELOS[m]}",
-                captions=[MODELOS_DESCRIPCION.get(m, "") for m in modelos],
-                label_visibility="collapsed",
-            )
-    st.session_state["modelo_guardado"] = st.session_state.get("modelo_elegido") or modelo_previo
+            st.markdown("**Modelo local (Ollama)**")
+            if not online:
+                st.warning(
+                    f"Ollama no respondió en `{OLLAMA_BASE_URL}`. "
+                    "Enciéndelo para habilitar modelos.",
+                    icon=":material/warning:",
+                )
+            for idx, item in enumerate(catalogo):
+                etiqueta = item["label"]
+                nombre_modelo = item["model"]
+                disponible = bool(item["installed"])
+                es_activo = etiqueta == modelo_actual and disponible
+                texto_btn = (
+                    f"{etiqueta} · {nombre_modelo}"
+                    if item["tier"] == "configured"
+                    else f"Detectado · {nombre_modelo}"
+                )
+                icono_btn = (
+                    ":material/check_circle:"
+                    if es_activo
+                    else (":material/smart_toy:" if disponible else ":material/lock:")
+                )
+                ayuda = (
+                    MODELOS_DESCRIPCION.get(etiqueta, "Modelo detectado dinámicamente en Ollama.")
+                    if disponible
+                    else f"Bloqueado: ejecuta `ollama pull {nombre_modelo}` para habilitarlo."
+                )
+                if st.button(
+                    texto_btn,
+                    icon=icono_btn,
+                    key=f"btn_modelo_chat_{idx}_{etiqueta}",
+                    type="primary" if es_activo else "secondary",
+                    disabled=not disponible,
+                    help=ayuda,
+                    use_container_width=True,
+                ):
+                    st.session_state["modelo_guardado"] = etiqueta
+                    st.session_state["modelo_elegido"] = etiqueta
+                    st.session_state["modelo_ollama_activo"] = nombre_modelo
+                    st.rerun()
+                if not disponible:
+                    st.caption(f"Bloqueado · falta `ollama pull {nombre_modelo}`")
+            st.divider()
+            if st.button(
+                "Detectar modelos",
+                icon=":material/refresh:",
+                key="btn_refrescar_modelos_ollama",
+                use_container_width=True,
+            ):
+                _obtener_modelos_ollama.clear()
+                st.rerun()
     with ch_h:
         # el historial de conversaciones vive aqui junto al chat
         if compacto:
@@ -652,7 +933,7 @@ def render_chat(case: dict[str, Any]) -> None:
         accept_file=True,
         file_type=["pdf", "docx", "png", "jpg", "jpeg"],
     )
-    active_q = None
+    active_q = st.session_state.pop("pending_quick_prompt", None)
     archivo = None
     if entrada:
         # si solo mandan el archivo sin texto pedimos un resumen

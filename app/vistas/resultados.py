@@ -12,6 +12,7 @@ import streamlit.components.v1 as components
 from app.constantes import PROJECT_ROOT
 from src.skills.recuerdame import aprendizaje
 from src.skills.report_tools import editar_reporte_chat as editar_reporte
+from src.skills.table_tools import markdown_to_dataframe, payload_to_dataframe
 
 # editor del reporte, un componente propio que deja escribir directo en la vista previa
 _editor_reporte = components.declare_component(
@@ -74,8 +75,40 @@ def render_panel_resultados() -> None:
                 st.markdown(r["texto"])
 
         elif r["tipo"] == "tabla":
-            for t in r["tablas"]:
-                st.markdown(t)
+            dfs = r.get("dataframes") or []
+            if dfs:
+                for idx_df, payload_df in enumerate(dfs):
+                    df_tab = payload_to_dataframe(payload_df)
+                    if payload_df.get("titulo"):
+                        st.caption(payload_df["titulo"])
+                    st.dataframe(df_tab, hide_index=True, width="stretch")
+                    st.download_button(
+                        "Descargar CSV",
+                        data=df_tab.to_csv(index=False).encode("utf-8-sig"),
+                        file_name=f"tabla_{chat_res['id']}_{k}_{idx_df}.csv",
+                        mime="text/csv",
+                        icon=":material/download:",
+                        key=f"res_csv_{chat_res['id']}_{k}_{idx_df}",
+                        on_click=aprendizaje.dar_recompensa,
+                        args=(chat_res["id"], 1),
+                    )
+            else:
+                for idx_t, t in enumerate(r.get("tablas", [])):
+                    df_md = markdown_to_dataframe(t)
+                    if df_md is not None:
+                        st.dataframe(df_md, hide_index=True, width="stretch")
+                        st.download_button(
+                            "Descargar CSV",
+                            data=df_md.to_csv(index=False).encode("utf-8-sig"),
+                            file_name=f"tabla_{chat_res['id']}_{k}_{idx_t}.csv",
+                            mime="text/csv",
+                            icon=":material/download:",
+                            key=f"res_csv_md_{chat_res['id']}_{k}_{idx_t}",
+                            on_click=aprendizaje.dar_recompensa,
+                            args=(chat_res["id"], 1),
+                        )
+                    else:
+                        st.markdown(t)
 
         elif r["tipo"] == "reporte":
             ruta_docx = Path(r["docx"])

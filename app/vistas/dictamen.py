@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,14 @@ import streamlit as st
 from app.constantes import CHART_LABELS
 from app.estado import resolve_active_contract
 from src.agent.graph import build_agent_graph, make_initial_state
-from src.config import MAX_NCL_RATE_PCT, MAX_OVER30_RATE_PCT, OLLAMA_MODEL, OLLAMA_NUM_CTX
+from src.config import (
+    MAX_NCL_RATE_PCT,
+    MAX_OVER30_RATE_PCT,
+    OLLAMA_BASE_URL,
+    OLLAMA_MODEL,
+    OLLAMA_NUM_CTX,
+)
+from src.observability.telemetry import TelemetryEvent, log_graph_run, log_telemetry_event
 from src.skills.git_governance import (
     commit_ai_draft,
     commit_human_approval,
@@ -32,14 +40,44 @@ def _run_agent_for_case(case: dict[str, Any]) -> None:
     active_prompt, active_tools, _ = resolve_active_contract()
     graph = build_agent_graph(with_interrupt=True)
     config = {"configurable": {"thread_id": f"case-{case['case_id']}"}}
-    result = graph.invoke(
-        make_initial_state(
-            prompt=prompt,
-            case_id=case["case_id"],
-            system_prompt=active_prompt,
-            allowed_tools=active_tools,
-        ),
-        config=config,
+    t0 = time.perf_counter()
+    try:
+        result = graph.invoke(
+            make_initial_state(
+                prompt=prompt,
+                case_id=case["case_id"],
+                system_prompt=active_prompt,
+                allowed_tools=active_tools,
+            ),
+            config=config,
+        )
+    except Exception as exc:  # noqa: BLE001
+        log_telemetry_event(
+            TelemetryEvent(
+                source="dictamen",
+                route="dictamen",
+                case_id=case["case_id"],
+                model=OLLAMA_MODEL,
+                status="error",
+                error_type=type(exc).__name__,
+                total_latency_s=round(time.perf_counter() - t0, 2),
+                payload_in_bytes=len(prompt.encode("utf-8")),
+            )
+        )
+        st.error(
+            f"No se pudo generar el dictamen con Ollama (`{OLLAMA_MODEL}` en "
+            f"`{OLLAMA_BASE_URL}`): `{exc}`. Verifica que Ollama esté encendido "
+            "y que el modelo esté descargado.",
+            icon=":material/error:",
+        )
+        return
+    log_graph_run(
+        result,
+        source="dictamen",
+        route="dictamen",
+        case_id=case["case_id"],
+        prompt_text=prompt,
+        total_latency_s=time.perf_counter() - t0,
     )
 
     draft = result.get("draft_dictamen", "")

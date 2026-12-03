@@ -33,6 +33,7 @@ from app.vistas.financiero import (  # noqa: E402
     render_encabezado,
     render_graficas,
 )
+from app.vistas.observabilidad import render_observabilidad  # noqa: E402
 from app.vistas.politicas import render_politicas  # noqa: E402
 from app.vistas.selector_caso import caso_activo, render_selector_caso  # noqa: E402
 from app.vistas.sidebar import render_logo, render_sidebar  # noqa: E402
@@ -169,10 +170,18 @@ def main() -> None:
             icon=":material/contract:",
             url_path="contratos",
         ),
+        observabilidad=st.Page(
+            render_observabilidad,
+            title="Métricas y DevOps",
+            icon=":material/monitoring:",
+            url_path="metricas",
+        ),
     )
     pagina = st.navigation(
         {
-            SECCION_FINANCIERO: [_PAGINAS[k] for k in ("graficas", "dictamen", "auditoria")],
+            SECCION_FINANCIERO: [
+                _PAGINAS[k] for k in ("graficas", "dictamen", "auditoria", "observabilidad")
+            ],
             SECCION_COPILOTO: [_PAGINAS[k] for k in ("chat", "politicas", "contratos")],
         }
     )

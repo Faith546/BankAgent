@@ -12,6 +12,8 @@ data/duckdb/*.duckdb
 data/duckdb/*.duckdb.wal
 data/chromadb/
 data/state/*.db
+data/state/*.db-wal
+data/state/*.db-shm
 
 # Salidas temporales y secretos locales
 outputs/tmp/
@@ -29,5 +31,6 @@ src/skills/recuerdame/chats_pasados/
 src/skills/recuerdame/politica.json
 src/skills/recuerdame/modelo_clasificador.joblib
 data/state/*.json
+data/state/*.jsonl
 *.tmp
 outputs/reportes/

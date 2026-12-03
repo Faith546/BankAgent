@@ -360,6 +360,65 @@ def build_plotly_figure(
         con.close()
 
 
+def summarize_plotly_figure(fig: go.Figure) -> list[dict[str, Any]]:
+    """Extrae un resumen numérico compacto y verificable de las trazas de una figura Plotly."""
+    resumen: list[dict[str, Any]] = []
+    for trace in fig.data:
+        nombre = str(getattr(trace, "name", "") or getattr(trace, "type", "serie"))
+        tipo = str(getattr(trace, "type", "scatter"))
+        if tipo == "heatmap":
+            z_vals = [
+                float(val)
+                for row in (getattr(trace, "z", None) or [])
+                for val in row
+                if val is not None
+            ]
+            if z_vals:
+                resumen.append(
+                    {
+                        "serie": nombre,
+                        "tipo": tipo,
+                        "min": round(min(z_vals), 2),
+                        "max": round(max(z_vals), 2),
+                        "celdas": len(z_vals),
+                    }
+                )
+            continue
+
+        xs = list(getattr(trace, "x", None) or [])
+        ys = list(getattr(trace, "y", None) or [])
+        pares = [
+            (x, float(y))
+            for x, y in zip(xs, ys)
+            if y is not None and not isinstance(y, (str, bool))
+        ]
+        if not pares:
+            continue
+        if tipo in ("bar", "waterfall") and len(pares) <= 12:
+            resumen.append(
+                {
+                    "serie": nombre,
+                    "tipo": tipo,
+                    "valores": {str(x): round(y, 2) for x, y in pares},
+                }
+            )
+            continue
+        min_x, min_y = min(pares, key=lambda p: p[1])
+        max_x, max_y = max(pares, key=lambda p: p[1])
+        resumen.append(
+            {
+                "serie": nombre,
+                "tipo": tipo,
+                "puntos": len(pares),
+                "inicio": {"x": str(pares[0][0]), "y": round(pares[0][1], 2)},
+                "fin": {"x": str(pares[-1][0]), "y": round(pares[-1][1], 2)},
+                "min": {"x": str(min_x), "y": round(min_y, 2)},
+                "max": {"x": str(max_x), "y": round(max_y, 2)},
+            }
+        )
+    return resumen
+
+
 @tool(args_schema=VizInput)
 @safe_tool
 def generar_grafica_portafolio(
@@ -368,7 +427,7 @@ def generar_grafica_portafolio(
     filtros: Optional[dict[str, Any]] = None,
     export_png: bool = True,
 ) -> str:
-    """Generate a Plotly financial chart and save it as PNG and JSON inside the case folder."""
+    """Generate a Plotly financial chart, save PNG/JSON, and return key numeric summary points."""
     f = filtros or {}
     err = validate_cube_filters(
         f.get("channel"), f.get("age_tag"), f.get("score_tag"), f.get("product"), f.get("vintage")
@@ -397,10 +456,12 @@ def generar_grafica_portafolio(
 
     data = {
         "tipo_grafica": tipo_grafica,
+        "titulo": str(fig.layout.title.text or tipo_grafica),
         "case_id": case_id,
         "ruta_png": str(png_path),
         "ruta_plotly_json": str(json_path),
         "png_status": png_status,
+        "resumen_datos": summarize_plotly_figure(fig),
     }
     if png_error:
         data["png_error"] = png_error

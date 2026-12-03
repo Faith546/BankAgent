@@ -7,6 +7,8 @@ from src.config import CHROMADB_DIR, OLLAMA_BASE_URL, OLLAMA_EMBED_MODEL
 nombre_coleccion = "documentos_chats"
 tamano = 800
 traslape = 100
+# Umbral de distancia L2 en ChromaDB para filtrar fragmentos irrelevantes (evita ruido)
+max_distancia_default = 1.25
 
 
 def obtener_coleccion():
@@ -39,9 +41,14 @@ def guardar_documento(chat_id, nombre, texto):
     coleccion = obtener_coleccion()
     # si suben otra vez el mismo documento en el chat borramos el anterior
     coleccion.delete(where={"$and": [{"chat_id": chat_id}, {"nombre": nombre}]})
+    # Prefijo contextual por fragmento (Contextual Chunking) para preservar fuente
+    pedazos_ctx = [
+        f"[Documento: {nombre} | Fragmento: {i + 1}/{len(pedazos)}]\n{p}"
+        for i, p in enumerate(pedazos)
+    ]
     coleccion.add(
         ids=[f"{chat_id}_{nombre}_{i}" for i in range(len(pedazos))],
-        documents=pedazos,
+        documents=pedazos_ctx,
         metadatas=[
             {"chat_id": chat_id, "nombre": nombre, "pedazo": i} for i in range(len(pedazos))
         ],
@@ -54,15 +61,24 @@ def tiene_documentos():
     return obtener_coleccion().count() > 0
 
 
-def buscar(pregunta, cuantos=4):
-    # buscamos en los documentos de todos los chats para que se acuerde aunque sea otro chat
+def buscar(pregunta, cuantos=4, max_distancia=max_distancia_default):
+    # buscamos en los documentos de todos los chats filtrando ruido por distancia maxima
     coleccion = obtener_coleccion()
     total = coleccion.count()
     if total == 0:
         return ""
-    res = coleccion.query(query_texts=[pregunta], n_results=min(cuantos, total))
+    res = coleccion.query(
+        query_texts=[pregunta],
+        n_results=min(cuantos, total),
+        include=["documents", "metadatas", "distances"],
+    )
+    docs = res.get("documents", [[]])[0]
+    metas = res.get("metadatas", [[]])[0]
+    dists = res.get("distances", [[]])[0] if res.get("distances") else [0.0] * len(docs)
     partes = []
-    for doc, meta in zip(res["documents"][0], res["metadatas"][0]):
+    for doc, meta, dist in zip(docs, metas, dists):
+        if max_distancia is not None and dist is not None and float(dist) > max_distancia:
+            continue
         partes.append(f"Documento {meta['nombre']}, fragmento {meta['pedazo'] + 1}\n{doc}")
     return "\n\n".join(partes)
 

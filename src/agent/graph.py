@@ -28,6 +28,7 @@ from src.config import (
     OLLAMA_TOP_P,
     STATE_DIR,
 )
+from src.skills.archivos_tools import TOOLS_ARCHIVOS
 from src.skills.contracts import ErrorCode, fail, parse_response
 from src.skills.cubo_sql_tools import (
     ejecutar_sql_select_seguro,
@@ -47,6 +48,7 @@ TOOLS = [
     generar_grafica_portafolio,
     compilar_entregables_ejecutivos,
     *TOOLS_ESTADISTICA,
+    *TOOLS_ARCHIVOS,
 ]
 
 # Guardrail 1: Lista blanca explícita de herramientas (nunca eval ni getattr)
@@ -97,8 +99,11 @@ def make_initial_state(
         "token_usage": {
             "prompt_eval_count": 0,
             "eval_count": 0,
+            "total_prompt_tokens": 0,
+            "total_eval_tokens": 0,
             "total_calls": 0,
             "last_latency_s": 0.0,
+            "total_llm_latency_s": 0.0,
             "num_ctx": OLLAMA_NUM_CTX,
         },
     }
@@ -138,13 +143,19 @@ def _extract_token_usage(
     """Extrae contadores reales de tokens de Ollama para vigilar la ventana de contexto."""
     meta = getattr(response, "response_metadata", None) or {}
     usage = getattr(response, "usage_metadata", None) or {}
-    prompt_tokens = meta.get("prompt_eval_count") or usage.get("input_tokens") or 0
-    gen_tokens = meta.get("eval_count") or usage.get("output_tokens") or 0
+    prompt_tokens = int(meta.get("prompt_eval_count") or usage.get("input_tokens") or 0)
+    gen_tokens = int(meta.get("eval_count") or usage.get("output_tokens") or 0)
+    prev_prompt_total = int(prev_usage.get("total_prompt_tokens", 0))
+    prev_eval_total = int(prev_usage.get("total_eval_tokens", 0))
+    prev_llm_lat = float(prev_usage.get("total_llm_latency_s", 0.0))
     return {
-        "prompt_eval_count": int(prompt_tokens),
-        "eval_count": int(gen_tokens),
+        "prompt_eval_count": prompt_tokens,
+        "eval_count": gen_tokens,
+        "total_prompt_tokens": prev_prompt_total + prompt_tokens,
+        "total_eval_tokens": prev_eval_total + gen_tokens,
         "total_calls": int(prev_usage.get("total_calls", 0)) + 1,
         "last_latency_s": round(latency_s, 2),
+        "total_llm_latency_s": round(prev_llm_lat + latency_s, 2),
         "num_ctx": OLLAMA_NUM_CTX,
     }
 

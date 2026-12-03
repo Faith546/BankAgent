@@ -32,6 +32,41 @@ def render_politicas() -> None:
                             st.error(f"No se pudo cargar la política. {exc}")
 
     manuales = politicas.listar_politicas()
+    if manuales:
+        col_info, col_btn = st.columns([3, 1.4], vertical_alignment="center")
+        with col_info:
+            sin_indexar = sum(1 for m in manuales if not m["secciones"])
+            if sin_indexar:
+                st.warning(
+                    f"Hay {sin_indexar} política(s) sin indexar en ChromaDB. "
+                    "Usa el botón para sincronizar la base vectorial.",
+                    icon=":material/sync_problem:",
+                )
+            else:
+                st.caption(
+                    f"{len(manuales)} política(s) en disco sincronizadas con ChromaDB "
+                    "(chunking contextual activo)."
+                )
+        with col_btn:
+            if st.button(
+                "Re-indexar todas",
+                icon=":material/sync:",
+                key="btn_reindexar_politicas",
+                use_container_width=True,
+                help=(
+                    "Vuelve a indexar en ChromaDB todos los manuales de data/politicas_internas/."
+                ),
+            ):
+                with st.spinner("Re-indexando políticas en ChromaDB (nomic-embed-text)..."):
+                    try:
+                        n_docs, n_chunks = politicas.reindexar_todas_las_politicas()
+                        st.success(f"Indexados {n_docs} documento(s) con {n_chunks} fragmentos.")
+                        st.rerun()
+                    except Exception as exc:  # noqa: BLE001
+                        st.error(
+                            f"No se pudo re-indexar en ChromaDB: {exc}. "
+                            "Verifica que Ollama esté corriendo con `nomic-embed-text`."
+                        )
     if not manuales:
         st.info(
             "Aquí aparecerán las políticas que consulta el agente.",
